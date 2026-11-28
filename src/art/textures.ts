@@ -549,6 +549,17 @@ function makeMagicObjects(scene: Phaser.Scene): void {
   tex.refresh();
 }
 
+function makeTarget(scene: Phaser.Scene): void {
+  const tex = scene.textures.createCanvas('target', 16, 18)!;
+  const ctx = tex.getContext();
+  rect(ctx, 7, 10, 2, 8, '#6b4423');
+  disc(ctx, 8, 7, 7, 7, '#d8b860');
+  disc(ctx, 8, 7, 5.5, 5.5, '#c8403a');
+  disc(ctx, 8, 7, 3.5, 3.5, '#f4ecd8');
+  disc(ctx, 8, 7, 1.5, 1.5, '#c8403a');
+  tex.refresh();
+}
+
 // ------------------------------------------------------------------ all
 
 export function createAllTextures(scene: Phaser.Scene): void {
@@ -568,6 +579,7 @@ export function createAllTextures(scene: Phaser.Scene): void {
   makeHearts(scene);
   makeElementIcons(scene);
   makeMagicObjects(scene);
+  makeTarget(scene);
 
   const skin = '#f2c9a0';
   makeCharacter(scene, 'player', {

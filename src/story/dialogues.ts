@@ -12,6 +12,8 @@ const mother: Conversation = {
   name: 'Mother',
   start: (m) => {
     if (!m.has('motherMet')) return 'first';
+    if (m.has('chapter1Done')) return 'afterChapter';
+    if (m.has('kingSlimeDefeated')) return 'ending';
     if (m.counters.fainted > m.num('motherFaintsSeen')) return 'fainted';
     if (m.has('toldMotherTruth')) return 'truthLater';
     return 'later';
@@ -89,6 +91,29 @@ const mother: Conversation = {
       text: 'Let me see... There. A kiss and a clean bandage. All better.',
       run: (_m, api) => api.heal(),
     },
+    ending: {
+      text: 'I heard what happened in the meadow. The whole village did.',
+      next: 'ending2',
+    },
+    ending2: {
+      text: 'I am not angry. I am frightened. You are not like other children, and one day the world will notice.',
+      next: 'ending3',
+    },
+    ending3: {
+      text: 'Whatever you are, whoever you were... you are my child. Come inside. Supper is getting cold.',
+      run: (m, api) => {
+        m.set('chapter1Done');
+        api.heal();
+        api.event('chapter1-end');
+      },
+    },
+    afterChapter: {
+      text: 'Twelve already. Where did my little one go? ...The Academy term starts soon. I am not ready.',
+      choices: [
+        { text: "I'm hurt, Mama.", next: 'heal' },
+        { text: 'I will write to you every week.' },
+      ],
+    },
   },
 };
 
@@ -97,7 +122,12 @@ const father: Conversation = {
   name: 'Father',
   start: (m, f) => {
     const quest = m.get('slimeQuest');
-    if (quest === 'done') return f.level >= 3 ? 'afterGrown' : 'after';
+    if (quest === 'done') {
+      if (m.has('kingSlimeDefeated')) return 'kingAfter';
+      if (m.has('kingSpawned')) return 'kingWait';
+      if (m.has('trainingDone') && f.spells.length >= 3) return 'kingWarn';
+      return f.level >= 3 ? 'afterGrown' : 'after';
+    }
     if (quest === 'active') {
       const killed = m.counters.slimesKilled - m.num('slimeQuestBase');
       return killed >= SLIMES_FOR_FATHER ? 'reward' : 'progress';
@@ -161,6 +191,33 @@ const father: Conversation = {
     afterGrown: {
       text: 'You are growing fast. Too fast, your mother says. I say: good.',
     },
+    kingWarn: {
+      text: 'Kid, listen. The slimes are running away from the south-west meadow. Something huge is in there.',
+      next: 'kingWarn2',
+    },
+    kingWarn2: {
+      text: 'A King Slime. I should send for the guard, but they are three days away, and it is coming closer.',
+      choices: [
+        { text: 'I will handle it.', next: 'kingAccept' },
+        { text: 'I am not ready yet.', next: 'kingLater' },
+      ],
+    },
+    kingAccept: {
+      text: 'I should say no. A father should say no... Its touch hurts twice as much. Keep your distance, use your magic.',
+      run: (m, api) => {
+        m.set('kingSpawned');
+        api.event('king-spawn');
+      },
+    },
+    kingLater: {
+      text: 'Good. Train more, then come and tell me.',
+    },
+    kingWait: {
+      text: 'The King Slime is in the south-west meadow. Keep your distance and use your magic. And come back alive.',
+    },
+    kingAfter: {
+      text: 'You beat a King Slime. At your age. ...Who are you, kid? No. Do not answer. I am proud of you.',
+    },
   },
 };
 
@@ -170,9 +227,7 @@ const elder: Conversation = {
   start: (m, f) => {
     if (f.spells.length === 0) return 'noMagic';
     if (!m.has('elderSawMagic')) return 'sawMagic';
-    if (f.spells.length >= 5 && !m.has('elderReward')) return 'allFive';
-    if (m.has('elderReward')) return 'afterAll';
-    return 'count';
+    return 'hub';
   },
   nodes: {
     noMagic: {
@@ -192,9 +247,42 @@ const elder: Conversation = {
     },
     strange: {
       text: 'Strange? It is unheard of. Do not show it to travellers. Not everyone is kind to what they cannot explain.',
+      next: 'lesson',
     },
     ambition: {
       text: 'Ambition. Good, and dangerous. Come back when all five have answered you.',
+      next: 'lesson',
+    },
+    lesson: {
+      text: 'But power without aim is a danger to everyone. I have set six straw targets around the plaza.',
+      next: 'lesson2',
+    },
+    lesson2: {
+      text: 'Break them all before the sand runs out. Spell or sword, I do not mind.',
+      choices: [
+        { text: 'I am ready.', run: (_m, api) => api.event('training') },
+        { text: 'Later.' },
+      ],
+    },
+    hub: {
+      text: (m, f) =>
+        m.has('elderReward')
+          ? 'Grow slowly, child. The world will ask much of you soon enough.'
+          : `${f.spells.length} of the five shrines have answered you. What do you seek?`,
+      choices: [
+        { text: 'Target practice.', run: (_m, api) => api.event('training') },
+        { text: 'Teach me to meditate.', next: 'meditate', when: (m) => m.has('trainingDone') },
+        {
+          text: 'All five shrines answered me.',
+          next: 'allFive',
+          when: (m, f) => f.spells.length >= 5 && !m.has('elderReward'),
+        },
+        { text: 'Goodbye.' },
+      ],
+    },
+    meditate: {
+      text: 'Sit. Breathe. A light will drift before your closed eyes. Catch it in the calm place.',
+      run: (_m, api) => api.event('meditation'),
     },
     count: {
       text: (_m, f) => `${f.spells.length} of the five shrines have answered you. The others are waiting.`,

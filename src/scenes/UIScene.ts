@@ -1,7 +1,10 @@
 import Phaser from 'phaser';
 import { SPELLS, SPELL_BY_ID, type SpellId } from '../magic/spells';
 import type { Stats } from '../systems/progression';
+import { Meditation } from '../minigames/Meditation';
+import { CHAPTER1_TITLE, chapter1Objective } from '../story/chapter1';
 import { CONVERSATIONS } from '../story/dialogues';
+import { memory } from '../story/memory';
 import { DialogueBox } from '../ui/DialogueBox';
 
 interface UIData {
@@ -34,6 +37,10 @@ export class UIScene extends Phaser.Scene {
   private statsText!: Phaser.GameObjects.Text;
   private dialogue!: DialogueBox;
   private savedNote!: Phaser.GameObjects.Text;
+  private questText!: Phaser.GameObjects.Text;
+  private hudText!: Phaser.GameObjects.Text;
+  private meditation!: Meditation;
+  private meditationPending = false;
 
   constructor() {
     super('UI');
@@ -89,7 +96,7 @@ export class UIScene extends Phaser.Scene {
       lineSpacing: 6,
     });
     this.statsPanel = this.add
-      .container(width - 246, 50, [panelBg, this.statsText])
+      .container(width - 246, 110, [panelBg, this.statsText])
       .setVisible(false);
     this.input.keyboard!.on('keydown-C', () => this.statsPanel.setVisible(!this.statsPanel.visible));
 
@@ -206,10 +213,52 @@ export class UIScene extends Phaser.Scene {
       .setAlpha(0);
     this.game.events.on('saved', this.showSaved, this);
 
+    // quest tracker, top-right
+    this.add
+      .text(width - 16, 44, CHAPTER1_TITLE, {
+        fontFamily: FONT,
+        fontSize: '15px',
+        color: '#ffd860',
+        stroke: '#1a1420',
+        strokeThickness: 4,
+      })
+      .setOrigin(1, 0);
+    this.questText = this.add
+      .text(width - 16, 66, '', {
+        fontFamily: FONT,
+        fontSize: '15px',
+        color: '#ffffff',
+        stroke: '#1a1420',
+        strokeThickness: 4,
+        align: 'right',
+        wordWrap: { width: 380 },
+      })
+      .setOrigin(1, 0);
+
+    // mini-game text (timer, score), top-centre
+    this.hudText = this.add
+      .text(width / 2, 120, '', {
+        fontFamily: FONT,
+        fontSize: '24px',
+        color: '#ffd860',
+        stroke: '#1a1420',
+        strokeThickness: 5,
+      })
+      .setOrigin(0.5)
+      .setVisible(false);
+    this.game.events.on('hud', this.showHud, this);
+
+    // meditation mini-game: starts when the Elder's conversation closes
+    this.meditation = new Meditation(this, (won) => this.onMeditationEnd(won));
+    this.meditationPending = false;
+    this.game.events.on('story-event', this.onStoryEvent, this);
+    this.game.events.on('dialogue-close', this.onDialogueClose, this);
+
     // conversations
     this.dialogue = new DialogueBox(this, {
       xp: (amount) => this.game.events.emit('story-xp', amount),
       heal: () => this.game.events.emit('story-heal'),
+      event: (name) => this.game.events.emit('story-event', name),
     });
     this.game.events.on('dialogue-start', this.startDialogue, this);
 
@@ -219,12 +268,42 @@ export class UIScene extends Phaser.Scene {
       this.game.events.off('toast', this.showToast, this);
       this.game.events.off('dialogue-start', this.startDialogue, this);
       this.game.events.off('saved', this.showSaved, this);
+      this.game.events.off('hud', this.showHud, this);
+      this.game.events.off('story-event', this.onStoryEvent, this);
+      this.game.events.off('dialogue-close', this.onDialogueClose, this);
       this.game.events.off('mana-fail', this.flashMana, this);
       this.registry.events.off('changedata-level', this.drawProgress, this);
       this.registry.events.off('changedata-xp', this.drawProgress, this);
       this.registry.events.off('changedata-knownSpells', this.drawSpells, this);
       this.registry.events.off('changedata-selectedSpell', this.drawSpells, this);
     });
+  }
+
+  private showHud(text: string | null): void {
+    this.hudText.setVisible(Boolean(text));
+    if (text) this.hudText.setText(text);
+  }
+
+  private onStoryEvent(name: string): void {
+    if (name === 'meditation') this.meditationPending = true;
+  }
+
+  private onDialogueClose(): void {
+    if (!this.meditationPending) return;
+    this.meditationPending = false;
+    this.time.delayedCall(150, () => this.meditation.start());
+  }
+
+  private onMeditationEnd(won: boolean): void {
+    if (!won) {
+      this.showToast('Your thoughts scattered.\nTalk to Elder Maren to try again.');
+      return;
+    }
+    const first = !memory.has('meditationDone');
+    memory.set('meditationDone');
+    this.game.events.emit('story-xp', first ? 15 : 5);
+    this.showToast(first ? 'Your mind is quiet. You feel your mana more clearly.' : 'Your mind is quiet.');
+    this.game.events.emit('request-save');
   }
 
   private showSaved(): void {
@@ -241,6 +320,13 @@ export class UIScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     this.dialogue.update(delta);
+    this.meditation.update(delta);
+
+    const objective = chapter1Objective(memory, {
+      level: this.registry.get('level') ?? 1,
+      spells: this.registry.get('knownSpells') ?? [],
+    });
+    if (this.questText.text !== objective) this.questText.setText(objective);
     const mana: number = this.registry.get('mana') ?? 0;
     const maxMana: number = this.registry.get('maxMana') ?? 1;
     this.manaFill.width = MANA_BAR_W * Phaser.Math.Clamp(mana / maxMana, 0, 1);

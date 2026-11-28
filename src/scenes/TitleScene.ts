@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { INTRO_CARDS } from '../story/chapter1';
 import { memory } from '../story/memory';
 import { ageForLevel, stageForLevel } from '../systems/progression';
 import { clearSave, readSave } from '../systems/save';
@@ -121,7 +122,15 @@ export class TitleScene extends Phaser.Scene {
     this.items = []; // ignore more key presses
     this.cameras.main.fadeOut(500, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      this.scene.start('Village', { load });
+      if (load) {
+        this.scene.start('Village', { load: true });
+      } else {
+        // a new life starts with the story of how the old one ended
+        this.scene.start('Cutscene', {
+          cards: INTRO_CARDS,
+          next: { key: 'Village', data: { load: false } },
+        });
+      }
     });
   }
 

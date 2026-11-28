@@ -3,17 +3,29 @@ import { TILE, Tile } from '../art/textures';
 import { Player } from '../entities/Player';
 import { Slime } from '../entities/Slime';
 import { SpellCaster, type HitOptions } from '../magic/SpellCaster';
+import { TargetPractice } from '../minigames/TargetPractice';
+import { ENDING_CARDS } from '../story/chapter1';
 import { memory } from '../story/memory';
 import { SPELL_BY_ID, type SpellDef, type SpellId } from '../magic/spells';
 import { readSave, writeSave } from '../systems/save';
 import { MAP_H, MAP_W, buildVillage } from '../world/villageMap';
 
 const ZOOM = 3;
-const SLIME_TOUCH_DAMAGE = 1;
-const SLIME_XP = 5;
 const SHRINE_XP = 10;
 const TALK_RANGE = 24;
 const AUTOSAVE_EVERY = 20000; // ms
+
+/** where the straw targets of the Elder's lesson appear (around the plaza) */
+const TARGET_SPOTS = [
+  { x: 432, y: 318 },
+  { x: 496, y: 312 },
+  { x: 566, y: 314 },
+  { x: 426, y: 366 },
+  { x: 434, y: 408 },
+  { x: 566, y: 406 },
+];
+/** where the King Slime waits (south-west meadow) */
+const KING_SPOT = { x: 200, y: 496 };
 
 interface Npc {
   id: string;
@@ -42,6 +54,10 @@ export class VillageScene extends Phaser.Scene {
   private talkKey!: Phaser.Input.Keyboard.Key;
   private nextTalkAt = 0;
   private loadOnStart = false;
+  private training!: TargetPractice;
+  private king: Slime | null = null;
+  /** things to do when the current conversation closes */
+  private afterDialogue: (() => void)[] = [];
 
   constructor() {
     super('Village');
@@ -105,7 +121,20 @@ export class VillageScene extends Phaser.Scene {
       this.player.busy = false;
       this.nextTalkAt = this.time.now + 300;
       this.saveGame();
+      const todo = this.afterDialogue;
+      this.afterDialogue = [];
+      todo.forEach((fn) => fn());
     };
+    const onStory = (name: string) => {
+      if (name === 'training') this.afterDialogue.push(() => this.training.start());
+      if (name === 'king-spawn') this.afterDialogue.push(() => this.spawnKing());
+      if (name === 'chapter1-end') this.afterDialogue.push(() => this.endChapter());
+    };
+    const onBusy = (busy: boolean) => {
+      this.player.busy = busy;
+      if (!busy) this.nextTalkAt = this.time.now + 300;
+    };
+    const onSaveRequest = () => this.saveGame();
     const onXp = (amount: number) => this.giveXp(amount, this.player.x, this.player.y - 8);
     const onHeal = () => {
       this.player.heal(99);
@@ -114,10 +143,16 @@ export class VillageScene extends Phaser.Scene {
     ev.on('dialogue-close', onClose);
     ev.on('story-xp', onXp);
     ev.on('story-heal', onHeal);
+    ev.on('story-event', onStory);
+    ev.on('player-busy', onBusy);
+    ev.on('request-save', onSaveRequest);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       ev.off('dialogue-close', onClose);
       ev.off('story-xp', onXp);
       ev.off('story-heal', onHeal);
+      ev.off('story-event', onStory);
+      ev.off('player-busy', onBusy);
+      ev.off('request-save', onSaveRequest);
     });
 
     // --- player
@@ -128,6 +163,7 @@ export class VillageScene extends Phaser.Scene {
     this.player.on('died', () => this.onPlayerDied());
     const save = this.loadOnStart ? readSave() : null;
     if (save) this.player.restore(save.player);
+    if (memory.has('chapter1Done')) this.player.growTo(6); // the time skip, if the game closed during it
     this.time.addEvent({ delay: AUTOSAVE_EVERY, loop: true, callback: () => this.saveGame() });
 
     // --- enemies
@@ -137,7 +173,7 @@ export class VillageScene extends Phaser.Scene {
     this.physics.add.collider(this.slimes, this.slimes);
     this.physics.add.overlap(this.player, this.slimes, (_player, obj) => {
       const slime = obj as Slime;
-      if (slime.dangerous) this.player.hurt(SLIME_TOUCH_DAMAGE, slime.x, slime.y);
+      if (slime.dangerous) this.player.hurt(slime.damage, slime.x, slime.y);
     });
 
     // --- hit effects
@@ -179,6 +215,14 @@ export class VillageScene extends Phaser.Scene {
       return { spell, x, y, icon };
     });
 
+    // --- chapter 1: lesson and boss
+    this.afterDialogue = [];
+    this.king = null;
+    this.training = new TargetPractice(this, this.slimes, TARGET_SPOTS, (won) =>
+      this.onTrainingEnd(won),
+    );
+    if (memory.has('kingSpawned') && !memory.has('kingSlimeDefeated')) this.spawnKing();
+
     // --- camera
     const cam = this.cameras.main;
     cam.setZoom(ZOOM);
@@ -195,6 +239,48 @@ export class VillageScene extends Phaser.Scene {
     this.resolveSwordHits();
     this.checkShrines();
     this.checkTalk();
+    this.training.update();
+  }
+
+  private onTrainingEnd(won: boolean): void {
+    if (!won) {
+      this.game.events.emit('toast', 'Time is up. Talk to Elder Maren to try again.');
+      return;
+    }
+    const first = !memory.has('trainingDone');
+    memory.set('trainingDone');
+    this.giveXp(first ? 25 : 8, this.player.x, this.player.y - 8);
+    this.game.events.emit(
+      'toast',
+      first ? 'All targets broken! Elder Maren nods slowly.' : 'All targets broken again. Well aimed.',
+    );
+    this.saveGame();
+  }
+
+  /** The chapter boss appears in the south-west meadow. */
+  private spawnKing(): void {
+    if (this.king) return;
+    this.king = new Slime(this, KING_SPOT.x, KING_SPOT.y, 'king');
+    this.slimes.push(this.king);
+  }
+
+  /** Chapter 1 is over: years pass, the hero grows up. */
+  private endChapter(): void {
+    this.player.busy = true;
+    const cam = this.cameras.main;
+    cam.fadeOut(900, 0, 0, 0);
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      this.player.growTo(6);
+      this.saveGame();
+      this.events.once(Phaser.Scenes.Events.RESUME, () => {
+        this.player.busy = false;
+        cam.fadeIn(900, 0, 0, 0);
+        this.game.events.emit('toast', 'Chapter 1 complete!\nYou are twelve now. The story continues in Chapter 2.');
+      });
+      this.scene.sleep('UI');
+      this.scene.launch('Cutscene', { cards: ENDING_CARDS });
+      this.scene.pause();
+    });
   }
 
   /** Show the E prompt near a villager and start a conversation on E. */
@@ -258,10 +344,22 @@ export class VillageScene extends Phaser.Scene {
   private hitSlime(slime: Slime, damage: number, fromX: number, fromY: number, opts?: HitOptions): void {
     const killed = slime.takeHit(damage, fromX, fromY, opts);
     this.hitSparks.explode(5, slime.x, slime.y);
-    if (killed) {
-      this.gooSparks.explode(12, slime.x, slime.y);
+    if (!killed) return;
+
+    if (slime.kind === 'dummy') {
+      this.training.targetDown();
+      return;
+    }
+    this.gooSparks.explode(slime.kind === 'king' ? 40 : 12, slime.x, slime.y);
+    if (slime.xp > 0) this.giveXp(slime.xp, slime.x, slime.y);
+
+    if (slime.kind === 'king') {
+      memory.set('kingSlimeDefeated');
+      this.cameras.main.shake(300, 0.008);
+      this.game.events.emit('toast', 'The King Slime is defeated!\nGo home and tell your mother.');
+      this.saveGame();
+    } else {
       memory.counters.slimesKilled++;
-      this.giveXp(SLIME_XP, slime.x, slime.y);
     }
   }
 

@@ -32,7 +32,7 @@ Then open http://localhost:5173
 - [x] Step 4 — XP, levels, life stages and stats
 - [x] Step 5 — Dialogue with choices, villagers that remember
 - [x] Step 6 — Save / load (autosave, title screen)
-- [ ] Step 7 — Chapter 1: Child (levels 1-5)
+- [x] Step 7 — Chapter 1: A Second Childhood (intro, quests, mini-games, King Slime, ending)
 - [ ] Step 8 — Chapter 2: Teen (levels 6-10), academy, first dungeon
 - [ ] Step 9 — Trial of Destiny and the 7 guilds
 - [ ] Step 10 — New regions and the adult arc
@@ -45,11 +45,12 @@ src/
   art/textures.ts      placeholder pixel art drawn in code
   world/villageMap.ts  the village map (ground + objects)
   entities/Player.ts   player movement, attack, health
-  entities/Slime.ts    first enemy
+  entities/Slime.ts    enemies: slime, King Slime, straw target
+  minigames/           target practice, meditation
   magic/               spell list and spell effects
   systems/progression.ts  levels, ages, stats
   systems/save.ts      save and load (browser storage)
-  story/               memory, conversations
+  story/               memory, conversations, chapter 1 objectives and cutscene text
   ui/DialogueBox.ts    the talking window
-  scenes/              Boot, Title, Village, UI
+  scenes/              Boot, Title, Cutscene, Village, UI
 ```

@@ -1,24 +1,64 @@
 import Phaser from 'phaser';
 import type { Player } from './Player';
 
-const MAX_HP = 3;
-const WANDER_SPEED = 16;
-const CHASE_SPEED = 36;
-const SIGHT_RANGE = 75; // starts chasing when the player is this close (pixels)
-const LEASH_RANGE = 130; // gives up when the player is this far from the slime's home
+/**
+ * Enemies of chapter 1. They all share this class:
+ *  - slime: weak, wanders, hurts on touch
+ *  - king:  the chapter boss, a huge slime
+ *  - dummy: a straw target for Elder Maren's lesson (does nothing)
+ */
+export type EnemyKind = 'slime' | 'king' | 'dummy';
+
+interface EnemyConfig {
+  texture: string;
+  frame?: string;
+  hp: number;
+  scale: number;
+  wanderSpeed: number;
+  chaseSpeed: number;
+  /** starts chasing when the player is this close (pixels) */
+  sight: number;
+  /** gives up when the player is this far from the enemy's home */
+  leash: number;
+  /** hearts lost when it touches the player */
+  damage: number;
+  xp: number;
+  /** comes back after this many ms (0 = never) */
+  respawnTime: number;
+  tint?: number;
+}
+
+const CONFIG: Record<EnemyKind, EnemyConfig> = {
+  slime: {
+    texture: 'slime', frame: 'a', hp: 3, scale: 1,
+    wanderSpeed: 16, chaseSpeed: 36, sight: 75, leash: 130,
+    damage: 1, xp: 5, respawnTime: 25000,
+  },
+  king: {
+    texture: 'slime', frame: 'a', hp: 24, scale: 2.6,
+    wanderSpeed: 12, chaseSpeed: 46, sight: 120, leash: 220,
+    damage: 2, xp: 60, respawnTime: 0, tint: 0xffe060,
+  },
+  dummy: {
+    texture: 'target', hp: 1, scale: 1,
+    wanderSpeed: 0, chaseSpeed: 0, sight: 0, leash: 0,
+    damage: 0, xp: 0, respawnTime: 0,
+  },
+};
+
 const STUN_TIME = 220;
 const KNOCKBACK_SPEED = 130;
-const RESPAWN_TIME = 25000;
 
-type Mode = 'wander' | 'dead';
-
-/** First enemy of the game: slow, weak, hurts on touch. */
 export class Slime extends Phaser.Physics.Arcade.Sprite {
-  hp = MAX_HP;
-  /** id of the last player swing that hit this slime */
+  readonly kind: EnemyKind;
+  readonly damage: number;
+  readonly xp: number;
+  hp: number;
+  /** id of the last player swing that hit this enemy */
   lastHitId = -1;
 
-  private mode: Mode = 'wander';
+  private cfg: EnemyConfig;
+  private dead = false;
   private home: Phaser.Math.Vector2;
   private wanderTimer = 0;
   private wanderDir = new Phaser.Math.Vector2();
@@ -26,34 +66,53 @@ export class Slime extends Phaser.Physics.Arcade.Sprite {
   private slowUntil = 0;
   private barBack: Phaser.GameObjects.Rectangle;
   private barFill: Phaser.GameObjects.Rectangle;
+  private barW: number;
 
-  constructor(scene: Phaser.Scene, x: number, y: number) {
-    super(scene, x, y, 'slime', 'a');
-    scene.add.existing(this);
-    scene.physics.add.existing(this);
+  constructor(scene: Phaser.Scene, x: number, y: number, kind: EnemyKind = 'slime') {
+    const cfg = CONFIG[kind];
+    super(scene, x, y, cfg.texture, cfg.frame);
+    this.kind = kind;
+    this.cfg = cfg;
+    this.hp = cfg.hp;
+    this.damage = cfg.damage;
+    this.xp = cfg.xp;
     this.home = new Phaser.Math.Vector2(x, y);
 
+    scene.add.existing(this);
+    scene.physics.add.existing(this);
+    this.setScale(cfg.scale);
+
     const body = this.body as Phaser.Physics.Arcade.Body;
-    body.setSize(12, 8).setOffset(2, 4);
-    body.setCollideWorldBounds(true);
+    if (kind === 'dummy') {
+      body.setSize(10, 12).setOffset(3, 2);
+      body.setImmovable(true);
+    } else {
+      body.setSize(12, 8).setOffset(2, 4);
+      body.setCollideWorldBounds(true);
+      this.play({ key: 'slime-idle', startFrame: Math.random() < 0.5 ? 0 : 1 });
+    }
+    this.refreshTint();
 
-    this.play({ key: 'slime-idle', startFrame: Math.random() < 0.5 ? 0 : 1 });
-
-    this.barBack = scene.add.rectangle(x, y, 14, 3, 0x1a1420).setVisible(false);
-    this.barFill = scene.add.rectangle(x, y, 12, 1, 0xe0404a).setOrigin(0, 0.5).setVisible(false);
+    this.barW = kind === 'king' ? 30 : 12;
+    this.barBack = scene.add.rectangle(x, y, this.barW + 2, 3, 0x1a1420).setVisible(false);
+    this.barFill = scene.add
+      .rectangle(x, y, this.barW, 1, 0xe0404a)
+      .setOrigin(0, 0.5)
+      .setVisible(false);
+    this.setDepth(y + 6);
   }
 
   get alive(): boolean {
-    return this.mode !== 'dead';
+    return !this.dead;
   }
 
-  /** True when touching this slime should hurt the player. */
+  /** True when touching this enemy should hurt the player. */
   get dangerous(): boolean {
-    return this.alive && this.scene.time.now >= this.stunUntil;
+    return this.alive && this.damage > 0 && this.scene.time.now >= this.stunUntil;
   }
 
   tick(delta: number, player: Player): void {
-    if (!this.alive) return;
+    if (!this.alive || this.kind === 'dummy') return;
     const now = this.scene.time.now;
 
     this.setDepth(this.y + 6);
@@ -69,10 +128,10 @@ export class Slime extends Phaser.Physics.Arcade.Sprite {
     const toPlayer = Phaser.Math.Distance.Between(this.x, this.y, player.x, player.y);
     const playerFromHome = Phaser.Math.Distance.Between(this.home.x, this.home.y, player.x, player.y);
 
-    if (!player.dead && !player.busy && toPlayer < SIGHT_RANGE && playerFromHome < LEASH_RANGE) {
+    if (!player.dead && !player.busy && toPlayer < this.cfg.sight && playerFromHome < this.cfg.leash) {
       // chase, moving in little hops
       const hop = 0.35 + 0.65 * Math.abs(Math.sin(now / 170));
-      this.scene.physics.moveToObject(this, player, CHASE_SPEED * hop * slow);
+      this.scene.physics.moveToObject(this, player, this.cfg.chaseSpeed * hop * slow);
       return;
     }
 
@@ -88,23 +147,24 @@ export class Slime extends Phaser.Physics.Arcade.Sprite {
         this.wanderDir.setToPolar(Math.random() * Math.PI * 2, 1);
       }
     }
-    const speed = WANDER_SPEED * slow;
+    const speed = this.cfg.wanderSpeed * slow;
     this.setVelocity(this.wanderDir.x * speed, this.wanderDir.y * speed);
   }
 
   /** Move slowly for a while (water magic). */
   slow(duration: number): void {
-    if (!this.alive) return;
+    if (!this.alive || this.kind === 'dummy') return;
     this.slowUntil = this.scene.time.now + duration;
     this.refreshTint();
   }
 
   private refreshTint(): void {
     if (this.alive && this.scene.time.now < this.slowUntil) this.setTint(0x80b8ff);
+    else if (this.cfg.tint !== undefined) this.setTint(this.cfg.tint);
     else this.clearTint();
   }
 
-  /** Returns true if this hit killed the slime. */
+  /** Returns true if this hit killed the enemy. */
   takeHit(
     damage: number,
     fromX: number,
@@ -114,14 +174,20 @@ export class Slime extends Phaser.Physics.Arcade.Sprite {
     if (!this.alive) return false;
     this.hp -= damage;
 
-    const push = new Phaser.Math.Vector2(this.x - fromX, this.y - fromY);
-    if (push.lengthSq() === 0) push.set(0, -1);
-    push.normalize().scale(opts.knockback ?? KNOCKBACK_SPEED);
-    this.setVelocity(push.x, push.y);
-    this.stunUntil = this.scene.time.now + (opts.stun ?? STUN_TIME);
+    if (this.kind !== 'dummy') {
+      // the boss is heavy: it is pushed back less
+      const weight = this.kind === 'king' ? 0.35 : 1;
+      const push = new Phaser.Math.Vector2(this.x - fromX, this.y - fromY);
+      if (push.lengthSq() === 0) push.set(0, -1);
+      push.normalize().scale((opts.knockback ?? KNOCKBACK_SPEED) * weight);
+      this.setVelocity(push.x, push.y);
+      this.stunUntil = this.scene.time.now + (opts.stun ?? STUN_TIME) * weight;
+    }
 
     this.setTintFill(0xffffff);
-    this.scene.time.delayedCall(90, () => this.refreshTint());
+    this.scene.time.delayedCall(90, () => {
+      if (this.active) this.refreshTint();
+    });
 
     if (this.hp > 0) return false;
     this.die();
@@ -129,7 +195,7 @@ export class Slime extends Phaser.Physics.Arcade.Sprite {
   }
 
   private die(): void {
-    this.mode = 'dead';
+    this.dead = true;
     this.setVelocity(0, 0);
     (this.body as Phaser.Physics.Arcade.Body).enable = false;
     this.barBack.setVisible(false);
@@ -137,39 +203,52 @@ export class Slime extends Phaser.Physics.Arcade.Sprite {
     this.scene.tweens.add({
       targets: this,
       alpha: 0,
-      scaleX: 1.5,
-      scaleY: 0.3,
+      scaleX: this.cfg.scale * 1.5,
+      scaleY: this.cfg.scale * 0.3,
       duration: 260,
       onComplete: () => this.setVisible(false),
     });
-    this.scene.time.delayedCall(RESPAWN_TIME, () => this.respawn());
+    if (this.cfg.respawnTime > 0) {
+      this.scene.time.delayedCall(this.cfg.respawnTime, () => {
+        if (this.active) this.respawn();
+      });
+    }
   }
 
-  /** Come back to life at home (also used when the player faints). */
+  /** Come back to life at home with full health (also used when the player faints). */
   respawn(): void {
-    this.mode = 'wander';
-    this.hp = MAX_HP;
+    this.dead = false;
+    this.hp = this.cfg.hp;
     this.lastHitId = -1;
     this.stunUntil = 0;
     this.slowUntil = 0;
     this.wanderTimer = 0;
     this.scene.tweens.killTweensOf(this);
-    this.clearTint();
+    this.refreshTint();
     this.setPosition(this.home.x, this.home.y);
-    this.setVisible(true).setAlpha(1).setScale(1);
+    this.setVisible(true).setAlpha(1).setScale(this.cfg.scale);
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.enable = true;
     body.reset(this.home.x, this.home.y);
     this.updateBar();
   }
 
+  /** Take this enemy out of the game for good. */
+  remove(): void {
+    this.scene.tweens.killTweensOf(this);
+    this.barBack.destroy();
+    this.barFill.destroy();
+    this.destroy();
+  }
+
   private updateBar(): void {
-    const show = this.alive && this.hp < MAX_HP;
+    const show = this.alive && this.hp < this.cfg.hp;
     this.barBack.setVisible(show);
     this.barFill.setVisible(show);
     if (!show) return;
-    this.barBack.setPosition(this.x, this.y - 9).setDepth(this.depth + 1);
-    this.barFill.setPosition(this.x - 6, this.y - 9).setDepth(this.depth + 2);
-    this.barFill.width = 12 * (this.hp / MAX_HP);
+    const top = this.y - this.displayHeight / 2 - 3;
+    this.barBack.setPosition(this.x, top).setDepth(this.depth + 1);
+    this.barFill.setPosition(this.x - this.barW / 2, top).setDepth(this.depth + 2);
+    this.barFill.width = this.barW * (this.hp / this.cfg.hp);
   }
 }

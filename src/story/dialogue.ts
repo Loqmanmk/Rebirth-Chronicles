@@ -11,6 +11,8 @@ export interface StoryApi {
   xp(amount: number): void;
   /** restore all hearts */
   heal(): void;
+  /** start something in the game once the conversation is over (mini-game, boss, cutscene) */
+  event(name: string): void;
 }
 
 export type Cond = (m: Memory, f: Facts) => boolean;

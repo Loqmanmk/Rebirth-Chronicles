@@ -257,7 +257,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.publishProgress();
   }
 
-  private levelUp(): void {
+  /** Time skip: jump straight to a level (used when years pass in the story). */
+  growTo(level: number): void {
+    if (this.level >= level) return;
+    this.xp = 0;
+    while (this.level < Math.min(level, MAX_LEVEL)) this.levelUp(true);
+  }
+
+  private levelUp(silent = false): void {
     const oldStage = this.stage;
     this.level++;
     this.stats = statsForLevel(this.level);
@@ -272,7 +279,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.publishHp();
     this.publishMagic();
     this.publishProgress();
-    this.emit('levelup', this.level, stageChanged);
+    if (!silent) this.emit('levelup', this.level, stageChanged);
   }
 
   /** The hero's body grows with each life stage. */
