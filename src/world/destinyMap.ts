@@ -45,6 +45,7 @@ export function buildDestiny(): WorldMap {
       door: { x: 16 * TILE, y: 20 * TILE },
     },
     exits: [{ x: 16 * TILE - 12, y: 24 * TILE - 20, w: 24, h: 14, to: 'lunaris', entry: 'hall' }],
+    music: 'city',
     faint: {
       map: 'lunaris',
       entry: 'hall',

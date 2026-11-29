@@ -26,9 +26,15 @@ export const Tile = {
   ASH: 13,
   LAVA: 14,
   DIRT: 15,
+  VOID: 16,
+  ABYSS: 17,
+  ABYSS_CRACK: 18,
 } as const;
 
-const TILE_COUNT = 16;
+/** tiles nobody can walk on */
+export const SOLID_TILES = [Tile.WATER, Tile.WALL, Tile.LAVA, Tile.VOID];
+
+const TILE_COUNT = 19;
 
 export type Ctx = CanvasRenderingContext2D;
 
@@ -184,6 +190,25 @@ function makeTiles(scene: Phaser.Scene): void {
   ox = Tile.DIRT * TILE;
   rect(ctx, ox, 0, TILE, TILE, '#8a6a48');
   speckle(ctx, rng, ox, ['#7a5c3e', '#9a7a56', '#6e5236'], 24);
+
+  // the void of the Abyss (solid): darkness with a few far stars
+  ox = Tile.VOID * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#07050c');
+  speckle(ctx, rng, ox, ['#1a1030', '#120a22'], 10);
+  rect(ctx, ox + 4, 5, 1, 1, '#8a7aa0');
+  rect(ctx, ox + 11, 12, 1, 1, '#5a4a70');
+
+  // Abyss stone floor, and a cracked variant glowing purple
+  ox = Tile.ABYSS * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#2a2038');
+  speckle(ctx, rng, ox, ['#342848', '#221a2e', '#2e2440'], 18);
+  rect(ctx, ox, 0, TILE, 1, '#1e1628');
+  ox = Tile.ABYSS_CRACK * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#2a2038');
+  speckle(ctx, rng, ox, ['#342848', '#221a2e'], 12);
+  for (const [x, y] of [[3, 2], [4, 3], [5, 4], [5, 5], [6, 6], [8, 7], [9, 8], [11, 9], [12, 11]]) {
+    rect(ctx, ox + x, y, 1, 1, '#a040e0');
+  }
 
   // training-yard sand
   ox = Tile.SAND * TILE;

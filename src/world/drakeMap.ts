@@ -120,6 +120,7 @@ export function buildDrake(): WorldMap {
       camp: { x: 10 * TILE, y: 39 * TILE },
     },
     exits: [{ x: 0, y: 35 * TILE, w: 6, h: 4 * TILE, to: 'crossroads', entry: 'east' }],
+    music: 'wild',
     faint: {
       map: 'drake',
       entry: 'camp',

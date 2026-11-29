@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/sound';
 import type { Enemy } from '../entities/Enemy';
 import { memory } from '../story/memory';
 import type { WorldApi } from '../story/world';
@@ -155,6 +156,7 @@ export function useTechnique(w: WorldApi): void {
   if (!TECHNIQUES[p.guild](w, p.guildRank)) return;
 
   readyAt = now + def.cooldown;
+  sound.sfx('technique');
   w.scene.registry.set('techniqueReady', { at: readyAt, duration: def.cooldown });
   memory.counters.techniqueUses++;
 }

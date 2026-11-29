@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/sound';
 import { INTRO_CARDS } from '../story/chapter1';
 import { memory } from '../story/memory';
 import { ageForLevel, stageForLevel } from '../systems/progression';
@@ -74,6 +75,7 @@ export class TitleScene extends Phaser.Scene {
     >;
 
     this.showMainMenu();
+    sound.music('title');
     this.cameras.main.fadeIn(600, 0, 0, 0);
   }
 
@@ -174,8 +176,12 @@ export class TitleScene extends Phaser.Scene {
     if (up || down) {
       const n = this.items.length;
       this.selected = (this.selected + (down ? 1 : n - 1)) % n;
+      sound.sfx('select');
       this.drawMenu();
     }
-    if (confirm) this.items[this.selected].action();
+    if (confirm) {
+      sound.sfx('confirm');
+      this.items[this.selected].action();
+    }
   }
 }

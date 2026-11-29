@@ -12,12 +12,15 @@ import type { Player } from './Player';
  *   'shoot'  (x, y, angle, speed, damage, color)
  *   'slam'   (x, y, radius, delay, damage)
  *   'summon' (x, y, count, kind)
+ *   'blink'  (x, y)  a boss vanished and appeared somewhere else
  * and the world scene makes it happen.
  */
 export type EnemyKind =
   | 'slime' | 'king' | 'dummy' | 'bat' | 'wisp' | 'sentinel' | 'golem' | 'duelist'
   // chapter 4: the Wildlands
-  | 'wolf' | 'thornling' | 'salamander' | 'rockback' | 'blightwood' | 'ashwyrm';
+  | 'wolf' | 'thornling' | 'salamander' | 'rockback' | 'blightwood' | 'ashwyrm'
+  // chapter 5: the Abyss
+  | 'shade' | 'voideye' | 'voidknight' | 'hollow';
 
 type Behavior = 'chase' | 'flutter' | 'ranged' | 'boss' | 'duelist' | 'none';
 
@@ -57,6 +60,8 @@ interface EnemyConfig {
   slam?: { every: number; radius: number; delay: number; damage: number };
   /** boss: helpers it calls at half health */
   summon?: { kind: EnemyKind; count: number };
+  /** boss: vanishes and reappears next to the player every so many ms */
+  blink?: number;
 }
 
 const CONFIG: Record<EnemyKind, EnemyConfig> = {
@@ -150,6 +155,36 @@ const CONFIG: Record<EnemyKind, EnemyConfig> = {
     shot: { every: 2200, speed: 105, damage: 2, color: 0xff5a20, keepAway: 0, spread: 3 },
     summon: { kind: 'salamander', count: 2 },
   },
+  // ---------------------------------------------------- chapter 5
+  shade: {
+    name: 'Shade', texture: 'shade', frame: 'a', anim: 'shade-float', behavior: 'flutter',
+    hp: 18, scale: 1, body: { w: 10, h: 8, ox: 3, oy: 10 },
+    wanderSpeed: 24, chaseSpeed: 68, sight: 110, leash: 200,
+    damage: 2, xp: 30, respawnTime: 0, weight: 1, death: 'fade',
+  },
+  voideye: {
+    name: 'Void Eye', texture: 'voideye', frame: 'a', anim: 'voideye-look', behavior: 'ranged',
+    hp: 16, scale: 1, body: { w: 10, h: 8, ox: 4, oy: 8 },
+    wanderSpeed: 12, chaseSpeed: 30, sight: 130, leash: 190,
+    damage: 2, xp: 32, respawnTime: 0, weight: 0.8, death: 'fade',
+    shot: { every: 2100, speed: 95, damage: 2, color: 0xa040e0, keepAway: 70 },
+  },
+  voidknight: {
+    name: 'Void Knight', texture: 'voidknight', behavior: 'chase',
+    hp: 40, scale: 1, body: { w: 12, h: 6, ox: 4, oy: 19 },
+    wanderSpeed: 0, chaseSpeed: 32, sight: 90, leash: 160,
+    damage: 3, xp: 45, respawnTime: 0, weight: 0.3, death: 'fade',
+  },
+  hollow: {
+    name: 'The Hollow One', texture: 'hollow', frame: 'a', anim: 'hollow-float', behavior: 'boss',
+    hp: 320, scale: 1.3, body: { w: 18, h: 8, ox: 8, oy: 37 },
+    wanderSpeed: 0, chaseSpeed: 26, sight: 220, leash: 600,
+    damage: 3, xp: 600, respawnTime: 0, weight: 0.05, death: 'fade',
+    slam: { every: 4200, radius: 58, delay: 850, damage: 3 },
+    shot: { every: 2000, speed: 100, damage: 2, color: 0xa040e0, keepAway: 0, spread: 5 },
+    summon: { kind: 'shade', count: 3 },
+    blink: 5500,
+  },
   duelist: {
     name: 'Cassius', texture: 'npc_cassius', frame: 'down0', walker: true, behavior: 'duelist',
     hp: 14, scale: 1, body: { w: 8, h: 5, ox: 4, oy: 13 },
@@ -182,6 +217,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private actionUntil = 0;
   private nextShotAt = 0;
   private nextSlamAt = 0;
+  private nextBlinkAt = 0;
   private enraged = false;
   private wobble = Math.random() * 1000;
   private barBack: Phaser.GameObjects.Rectangle;
@@ -215,6 +251,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const now = scene.time.now;
     this.nextShotAt = now + 1200 + Math.random() * 1200;
     this.nextSlamAt = now + 2500;
+    this.nextBlinkAt = now + 4000;
 
     this.barW = cfg.behavior === 'boss' || kind === 'king' ? 30 : 12;
     this.barBack = scene.add.rectangle(x, y, this.barW + 2, 3, 0x1a1420).setVisible(false);
@@ -322,6 +359,18 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private boss(player: Player, dist: number, slow: number): void {
     const now = this.scene.time.now;
     const slam = this.cfg.slam!;
+    if (this.cfg.blink && now >= this.nextBlinkAt && dist > 50) {
+      this.nextBlinkAt = now + this.cfg.blink * (this.enraged ? 0.6 : 1);
+      const a = Math.random() * Math.PI * 2;
+      const x = player.x + Math.cos(a) * 64;
+      const y = player.y + Math.sin(a) * 48;
+      this.emit('blink', this.x, this.y);
+      this.setPosition(x, y);
+      (this.body as Phaser.Physics.Arcade.Body).reset(x, y);
+      this.emit('blink', x, y);
+      this.actionUntil = now + 400;
+      return;
+    }
     if (now >= this.nextSlamAt && dist < 110) {
       this.setVelocity(0, 0);
       this.actionUntil = now + slam.delay + 350;

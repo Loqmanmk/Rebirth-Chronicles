@@ -73,9 +73,21 @@ export function buildCrossroads(): WorldMap {
       west: { x: 2 * TILE, y: 21 * TILE + 4 },
       east: { x: (W - 2) * TILE, y: 21 * TILE + 4 },
       camp: { x: 34 * TILE, y: 19 * TILE + 8 },
+      abyss: { x: 25 * TILE, y: 31 * TILE },
     },
     exits: [
       { x: 24 * TILE, y: 0, w: 2 * TILE, h: 6, to: 'lunaris', entry: 'south' },
+      {
+        // walk into the black mist
+        x: 23 * TILE,
+        y: 34 * TILE + 8,
+        w: 4 * TILE,
+        h: 14,
+        to: 'abyss',
+        entry: 'south',
+        lockedUnless: 'strangerMet',
+        lockedText: 'The mist pushes you back.\nNot yet.',
+      },
       {
         x: 0,
         y: 19 * TILE,
@@ -99,6 +111,7 @@ export function buildCrossroads(): WorldMap {
         minLevel: 15,
       },
     ],
+    music: 'wild',
     faint: {
       map: 'crossroads',
       entry: 'camp',

@@ -215,6 +215,7 @@ export function buildVillage(): WorldMap {
         lockedText: 'The road east is long.\nMother would never let you go alone.',
       },
     ],
+    music: 'village',
     faint: { map: 'village', entry: 'home', text: 'You fainted... Mother carried you home.' },
   };
 }

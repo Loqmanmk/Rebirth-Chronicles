@@ -118,6 +118,7 @@ export function buildLunaris(): WorldMap {
         lockedText: 'The gate is closed.\nTalk to the guard.',
       },
     ],
+    music: 'city',
     faint: {
       map: 'lunaris',
       entry: 'hall',

@@ -111,6 +111,7 @@ export function buildUndercroft(): WorldMap {
         lockedText: 'Fallen crystal blocks these stairs.',
       },
     ],
+    music: 'dungeon',
     faint: {
       map: 'academy',
       entry: 'dorm',

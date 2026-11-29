@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/sound';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 
@@ -36,6 +37,7 @@ export class CutsceneScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
     this.scene.bringToTop();
+    sound.music('ending');
     this.add.rectangle(0, 0, width, height, 0x0a0810).setOrigin(0);
 
     this.text = this.add

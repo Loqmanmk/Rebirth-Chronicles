@@ -195,6 +195,7 @@ const lyra: Conversation = {
   name: 'Lyra',
   start: (m) => {
     if (m.has('wildlandsOpen')) {
+      if (m.has('strangerMet') && !m.has('lyraJoined') && !m.has('hollowDefeated')) return 'abyssAsk';
       if (!m.has('lyraWild')) return 'wild';
       if (m.has('sylvanBlessing') && !m.has('lyraTruth')) return 'truth';
       return 'wildLater';
@@ -258,6 +259,30 @@ const lyra: Conversation = {
     },
     who: {
       text: 'I do not know. But I dream of a man with a white face, standing in front of a door. And in the dream, he is smiling.',
+    },
+    abyssAsk: {
+      text: (m) =>
+        m.has('lyraAsked')
+          ? 'Changed your mind? The offer stands. I am not letting you walk into the Abyss alone.'
+          : 'You are going into the Abyss. I am coming with you. He said "bring Subject 03", and he is right: I remember things you do not.',
+      choices: [
+        {
+          text: 'Together, then.',
+          next: 'abyssYes',
+          run: (m) => {
+            m.set('lyraAsked');
+            m.set('lyraJoined');
+            m.like('lyra', 1);
+          },
+        },
+        { text: 'No. Stay here, where it is safe.', next: 'abyssNo', run: (m) => m.set('lyraAsked') },
+      ],
+    },
+    abyssYes: {
+      text: 'Good. I heal, you hit things. Like old times... well, new times. Let us go.',
+    },
+    abyssNo: {
+      text: '(She glares at you.) ...Fine. But if you are not back by morning, I am coming in after you.',
     },
     wildLater: {
       text: (m) => {

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
-import { TILE, Tile } from '../art/textures';
+import { sound } from '../audio/sound';
+import { SOLID_TILES, TILE, Tile } from '../art/textures';
 import { Enemy, type EnemyKind } from '../entities/Enemy';
 import { Player } from '../entities/Player';
 import { playerGuild } from '../guilds/guilds';
@@ -96,6 +97,7 @@ export class WorldScene extends Phaser.Scene {
   /** things to do when the current conversation closes */
   private afterDialogue: (() => void)[] = [];
   private api!: WorldApi;
+  private nextMusicCheck = 0;
 
   constructor() {
     super('World');
@@ -129,7 +131,7 @@ export class WorldScene extends Phaser.Scene {
     const tileset = tilemap.addTilesetImage('tiles', 'tiles', TILE, TILE, 0, 0)!;
     this.ground = tilemap.createLayer(0, tileset, 0, 0)!;
     this.ground.setDepth(-10);
-    this.ground.setCollision([Tile.WATER, Tile.WALL]);
+    this.ground.setCollision(SOLID_TILES);
 
     // --- objects (trees, houses, torches...) with their collision boxes
     this.solids = this.physics.add.staticGroup();
@@ -282,6 +284,8 @@ export class WorldScene extends Phaser.Scene {
     this.arrivedAt = this.time.now;
 
     this.scene.launch('UI', { location: map.name, region: map.region });
+    sound.music(map.music);
+    this.nextMusicCheck = 0;
     if (data.toast) {
       const text = data.toast;
       this.time.delayedCall(900, () => this.game.events.emit('toast', text));
@@ -291,6 +295,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number): void {
+    this.updateMusic();
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       if (!this.enemies[i].active) this.enemies.splice(i, 1);
     }
@@ -302,6 +307,16 @@ export class WorldScene extends Phaser.Scene {
     this.checkExits();
     for (const hooks of STORY_HOOKS) hooks.update?.(this.api, delta);
     this.darkness?.setPosition(this.player.x, this.player.y);
+  }
+
+  /** Boss music when a living boss is close, otherwise the music of the map. */
+  private updateMusic(): void {
+    if (this.time.now < this.nextMusicCheck) return;
+    this.nextMusicCheck = this.time.now + 500;
+    const bossNear = this.enemies.some(
+      (e) => e.active && e.alive && e.isBoss && Phaser.Math.Distance.Between(e.x, e.y, this.player.x, this.player.y) < 190,
+    );
+    sound.music(bossNear ? 'boss' : this.map.music);
   }
 
   // ------------------------------------------------------------ events
@@ -329,6 +344,7 @@ export class WorldScene extends Phaser.Scene {
     const onSaveRequest = () => this.saveGame();
     const onXp = (amount: number) => this.giveXp(amount, this.player.x, this.player.y - 8);
     const onHeal = () => {
+      sound.sfx('heal');
       this.player.heal(99);
       this.levelSparks.explode(10, this.player.x, this.player.y);
     };
@@ -434,12 +450,18 @@ export class WorldScene extends Phaser.Scene {
     enemy.on('slam', (sx: number, sy: number, radius: number, delay: number, damage: number) =>
       this.enemySlam(enemy, sx, sy, radius, delay, damage),
     );
+    enemy.on('blink', (bx: number, by: number) => {
+      this.colorSparks.setParticleTint(0xa040e0);
+      this.colorSparks.explode(16, bx, by);
+      sound.sfx('blink');
+    });
     enemy.on('summon', (sx: number, sy: number, count: number, kind: EnemyKind) => {
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2;
         this.addEnemy(kind, sx + Math.cos(a) * 34, sy + Math.sin(a) * 26);
       }
       this.game.events.emit('toast', `${enemy.displayName} roars and calls for help!`);
+      sound.sfx('roar');
     });
     this.enemies.push(enemy);
     return enemy;
@@ -448,6 +470,7 @@ export class WorldScene extends Phaser.Scene {
   private enemyShoot(x: number, y: number, angle: number, speed: number, damage: number, color: number): void {
     const orb = this.enemyShots.create(x, y, 'orb') as Phaser.Physics.Arcade.Image;
     orb.setTint(color).setDepth(FX_DEPTH).setData('damage', damage).setData('color', color);
+    sound.sfx('shot');
     (orb.body as Phaser.Physics.Arcade.Body).setCircle(3, 1, 1);
     orb.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
     this.time.delayedCall(2600, () => this.popShot(orb));
@@ -469,6 +492,7 @@ export class WorldScene extends Phaser.Scene {
       warn.destroy();
       if (!enemy.alive) return;
       this.cameras.main.shake(220, 0.006);
+      sound.sfx('slam');
       for (let i = 0; i < 10; i++) {
         const a = (i / 10) * Math.PI * 2;
         const spike = this.add
@@ -487,6 +511,7 @@ export class WorldScene extends Phaser.Scene {
 
   private hitEnemy(enemy: Enemy, damage: number, fromX: number, fromY: number, opts?: HitOptions): void {
     const killed = enemy.takeHit(damage, fromX, fromY, opts);
+    sound.sfx(killed ? 'kill' : 'hit');
     this.hitSparks.explode(5, enemy.x, enemy.y);
     if (!killed) return;
 
@@ -616,6 +641,7 @@ You need to be level ${exit.minLevel}.`;
     this.player.setVelocity(0, 0);
     const cam = this.cameras.main;
     cam.fadeOut(500, 0, 0, 0);
+    sound.sfx('travel');
     cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       const carry = this.player.toSave();
       this.scene.restart({ map, entry, carry, toast } satisfies WorldData);
@@ -658,6 +684,7 @@ You need to be level ${exit.minLevel}.`;
   private onLevelUp(level: number, stageChanged: boolean): void {
     const p = this.player;
     this.levelSparks.explode(24, p.x, p.y);
+    sound.sfx('levelup');
     this.cameras.main.flash(250, 255, 240, 180);
     const lines = ['Level ' + level + '!   You are now ' + this.registry.get('age') + ' years old.'];
     if (stageChanged) lines.push('A new stage of life begins: ' + p.stage + '.');

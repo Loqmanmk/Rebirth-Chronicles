@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/sound';
 import { SPELLS, SPELL_BY_ID, type SpellId } from '../magic/spells';
 import type { Stats } from '../systems/progression';
 import { Meditation } from '../minigames/Meditation';
@@ -208,18 +209,20 @@ export class UIScene extends Phaser.Scene {
     const hint = this.add
       .text(
         width / 2,
-        24,
-        'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R    Talk: E    Guild: G    Stats: C',
+        height - 118,
+        'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R\n' +
+          'Talk: E    Guild: G    Stats: C    Music: M    Sounds: N',
         {
           fontFamily: FONT,
           fontSize: '14px',
           color: '#ffffff',
           stroke: '#1a1420',
           strokeThickness: 4,
+          align: 'center',
+          lineSpacing: 4,
         },
       )
-      .setOrigin(0, 0.5);
-    hint.setX(width - hint.width - 16);
+      .setOrigin(0.5);
     this.tweens.add({ targets: hint, alpha: 0, duration: 1200, delay: 20000 });
 
     // short messages from the game ("You fainted...")
@@ -236,6 +239,10 @@ export class UIScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setAlpha(0);
     this.game.events.on('toast', this.showToast, this);
+
+    // sound switches
+    this.input.keyboard!.on('keydown-M', () => this.showToast(sound.toggleMusic() ? 'Music on' : 'Music off'));
+    this.input.keyboard!.on('keydown-N', () => this.showToast(sound.toggleSfx() ? 'Sound effects on' : 'Sound effects off'));
 
     // small note when the game saves itself
     this.savedNote = this.add

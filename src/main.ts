@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sound } from './audio/sound';
 import { BootScene } from './scenes/BootScene';
 import { CutsceneScene } from './scenes/CutsceneScene';
 import { TitleScene } from './scenes/TitleScene';
@@ -25,3 +26,8 @@ const game = new Phaser.Game({
 
 // Handy for debugging from the browser console.
 (window as unknown as { game: Phaser.Game }).game = game;
+
+// Browsers only allow sound after the player pressed a key or clicked.
+for (const type of ['keydown', 'pointerdown']) {
+  window.addEventListener(type, () => sound.unlock());
+}

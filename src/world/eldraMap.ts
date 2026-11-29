@@ -121,6 +121,7 @@ export function buildEldra(): WorldMap {
       village: { x: 40 * TILE, y: 25 * TILE },
     },
     exits: [{ x: W * TILE - 6, y: 21 * TILE, w: 6, h: 4 * TILE, to: 'crossroads', entry: 'west' }],
+    music: 'wild',
     faint: {
       map: 'eldra',
       entry: 'village',

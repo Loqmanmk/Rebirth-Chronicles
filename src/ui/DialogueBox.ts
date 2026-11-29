@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/sound';
 import type { Choice, Conversation, DialogueNode, Facts, StoryApi } from '../story/dialogue';
 import { memory } from '../story/memory';
 
@@ -148,6 +149,7 @@ export class DialogueBox {
   }
 
   private pick(index: number): void {
+    sound.sfx('confirm');
     const choice = this.choices[index];
     if (!choice) return;
     choice.run?.(memory, this.api, this.facts());
@@ -178,13 +180,17 @@ export class DialogueBox {
     }
 
     if (this.choices.length === 0) {
-      if (confirm) this.goto(this.node.next);
+      if (confirm) {
+        sound.sfx('select');
+        this.goto(this.node.next);
+      }
       return;
     }
 
     if (up || down) {
       const n = this.choices.length;
       this.selected = (this.selected + (down ? 1 : n - 1)) % n;
+      sound.sfx('select');
       this.drawChoices();
     }
     if (number >= 0 && number < this.choices.length) this.pick(number);

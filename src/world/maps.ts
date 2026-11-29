@@ -1,3 +1,4 @@
+import { buildAbyss } from './abyssMap';
 import { buildAcademy } from './academyMap';
 import { buildCrossroads } from './crossroadsMap';
 import { buildDrake } from './drakeMap';
@@ -17,6 +18,7 @@ const BUILDERS: Record<MapId, () => WorldMap> = {
   crossroads: buildCrossroads,
   eldra: buildEldra,
   drake: buildDrake,
+  abyss: buildAbyss,
 };
 
 export function buildMap(id: MapId): WorldMap {

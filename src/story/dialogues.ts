@@ -2,6 +2,7 @@ import { ACADEMY_CONVERSATIONS } from './academyDialogues';
 import type { Conversation } from './dialogue';
 import { GUILD_CONVERSATIONS } from './guildDialogues';
 import { WILD_CONVERSATIONS } from './wildDialogues';
+import { ABYSS_CONVERSATIONS } from './abyssDialogues';
 
 /**
  * Conversations of Willowbrook Village.
@@ -387,4 +388,5 @@ export const CONVERSATIONS: Record<string, Conversation> = {
   ...ACADEMY_CONVERSATIONS,
   ...GUILD_CONVERSATIONS,
   ...WILD_CONVERSATIONS,
+  ...ABYSS_CONVERSATIONS,
 };

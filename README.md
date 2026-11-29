@@ -24,6 +24,7 @@ Then open http://localhost:5173
 - Talk: E (also confirms in conversations; Up/Down or numbers pick an answer)
 - Guild technique: G (after joining a guild)
 - Stats panel: C
+- Music on/off: M, sound effects on/off: N
 
 ## Roadmap
 
@@ -37,7 +38,9 @@ Then open http://localhost:5173
 - [x] Step 8 — Chapter 2: The Academy (new maps, trial, duel, the Undercroft dungeon, Crystal Golem, ending)
 - [x] Step 9 — Chapter 3: Lunaris City, the Trial of Destiny, 7 guilds (bonuses, techniques, ranks, missions)
 - [x] Step 10 — Chapter 4: Echoes of the First Life (Wildlands, Eldra Woods, Drake Peaks, 2 bosses, memory fragments, the Pale Stranger)
-- [ ] Step 11 — Chapter 5: the Abyss Realm, the master stage (home, apprentices), crafting, sound and art polish
+- [x] Step 11 — Chapter 5: The Abyss (Lyra as companion, final boss, three endings and epilogue), sound effects and music
+- [ ] Step 12 — The Master years: your home, apprentices, crafting, Sky Haven
+- [ ] Step 13 — Art polish and publishing the game online
 
 ## Project structure
 
@@ -48,10 +51,13 @@ src/
   art/chapter2Art.ts   academy, dungeon, new enemies and characters
   art/chapter3Art.ts   Lunaris City, Hall of Destiny, guild pavilions and emblems
   art/chapter4Art.ts   Wildlands, forest, mountain, new monsters and bosses
-  world/               maps: village, academy, undercroft, lunaris, destiny, crossroads, eldra, drake
+  art/chapter5Art.ts   the Abyss, its monsters, the Hollow One and the Door
+  audio/sound.ts       sound effects and music, made in the browser (no audio files)
+  world/               maps: village, academy, undercroft, lunaris, destiny, crossroads, eldra, drake, abyss
   guilds/              the 7 guilds, techniques, Trial of Destiny scoring, missions
   entities/Player.ts   player movement, attack, health
   entities/Enemy.ts    every enemy: slimes, bats, wisps, sentinels, bosses, the duel
+  entities/Companion.ts  Lyra, who fights at your side in the Abyss
   minigames/           target practice, meditation
   magic/               spell list and spell effects
   systems/progression.ts  levels, ages, stats

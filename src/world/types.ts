@@ -1,10 +1,11 @@
 import type { EnemyKind } from '../entities/Enemy';
+import type { Mood } from '../audio/sound';
 import type { SpellId } from '../magic/spells';
 
 /** Every place the player can be. */
 export type MapId =
   | 'village' | 'academy' | 'undercroft' | 'lunaris' | 'destiny'
-  | 'crossroads' | 'eldra' | 'drake';
+  | 'crossroads' | 'eldra' | 'drake' | 'abyss';
 
 export interface Point {
   x: number;
@@ -92,4 +93,5 @@ export interface WorldMap {
   faint: { map: MapId; entry: string; text: string };
   /** dark place: the player only sees around them */
   dark?: boolean;
+  music: Mood;
 }

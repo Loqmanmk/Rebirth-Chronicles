@@ -148,6 +148,7 @@ export function buildAcademy(): WorldMap {
         lockedText: 'The road to Lunaris City.\nFinish your studies first.',
       },
     ],
+    music: 'academy',
     faint: {
       map: 'academy',
       entry: 'dorm',

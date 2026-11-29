@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { sound } from '../audio/sound';
 import { SPELLS, SPELL_BY_ID, type SpellDef, type SpellId } from '../magic/spells';
 import {
   MAX_LEVEL,
@@ -198,6 +199,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.dead || now < this.nextAttackAt || now < this.knockUntil) return false;
 
     this.attackUntil = now + ATTACK_TIME;
+    sound.sfx('swing');
     this.nextAttackAt = now + ATTACK_COOLDOWN;
     this.attackId++;
     this.setVelocity(0, 0);
@@ -368,6 +370,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.setVelocity(0, 0);
     this.anims.play(`${this.skin}-idle-${this.animDir}`, true);
     this.emit('cast', spell);
+    sound.sfx(spell.id === 'spirit' ? 'heal' : 'cast');
     return spell;
   }
 
@@ -434,6 +437,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.dead || this.busy || now < this.invulnerableUntil || now < this.shieldUntil) return;
 
     this.hp = Math.max(0, this.hp - damage);
+    sound.sfx('hurt');
     this.publishHp();
     this.attackHitbox = null;
     this.attackUntil = 0;
