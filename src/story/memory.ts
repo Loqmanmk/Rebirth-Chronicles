@@ -6,10 +6,26 @@
 
 type FlagValue = boolean | number | string;
 
+/** How the player plays. The Trial of Destiny reads this to pick a guild. */
+export interface Counters {
+  slimesKilled: number;
+  fainted: number;
+  /** enemies defeated, by weapon: 'sword', a spell id, or 'technique' */
+  kills: Record<string, number>;
+  /** spells cast, by spell id */
+  casts: Record<string, number>;
+  techniqueUses: number;
+  arenaWins: number;
+}
+
+function freshCounters(): Counters {
+  return { slimesKilled: 0, fainted: 0, kills: {}, casts: {}, techniqueUses: 0, arenaWins: 0 };
+}
+
 export interface MemoryData {
   flags: Record<string, FlagValue>;
   affinity: Record<string, number>;
-  counters: { slimesKilled: number; fainted: number };
+  counters: Partial<Counters>;
 }
 
 export class Memory {
@@ -18,7 +34,7 @@ export class Memory {
   /** how much each villager likes you (0 = neutral) */
   affinity: Record<string, number> = {};
   /** things the player did in the world */
-  counters = { slimesKilled: 0, fainted: 0 };
+  counters: Counters = freshCounters();
 
   has(flag: string): boolean {
     return Boolean(this.flags[flag]);
@@ -38,6 +54,15 @@ export class Memory {
     this.flags[flag] = value;
   }
 
+  /** count one more of something (kills, casts...) */
+  bump(group: 'kills' | 'casts', key: string, amount = 1): void {
+    this.counters[group][key] = (this.counters[group][key] ?? 0) + amount;
+  }
+
+  count(group: 'kills' | 'casts', key: string): number {
+    return this.counters[group][key] ?? 0;
+  }
+
   likes(npc: string): number {
     return this.affinity[npc] ?? 0;
   }
@@ -51,7 +76,7 @@ export class Memory {
   reset(): void {
     this.flags = {};
     this.affinity = {};
-    this.counters = { slimesKilled: 0, fainted: 0 };
+    this.counters = freshCounters();
   }
 
   toJSON(): MemoryData {
@@ -61,7 +86,14 @@ export class Memory {
   load(data: MemoryData): void {
     this.flags = { ...data.flags };
     this.affinity = { ...data.affinity };
-    this.counters = { ...this.counters, ...data.counters };
+    // older saves do not have every counter
+    const fresh = freshCounters();
+    this.counters = {
+      ...fresh,
+      ...data.counters,
+      kills: { ...(data.counters?.kills ?? {}) },
+      casts: { ...(data.counters?.casts ?? {}) },
+    };
   }
 }
 

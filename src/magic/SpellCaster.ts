@@ -7,6 +7,8 @@ import type { SpellDef } from './spells';
 export interface HitOptions {
   knockback?: number;
   stun?: number;
+  /** what made the hit: 'sword', a spell id or 'technique' (counted for the Trial of Destiny) */
+  source?: string;
 }
 
 /** The scene decides what "hitting a slime" means (damage, sparks...). */
@@ -114,9 +116,9 @@ export class SpellCaster {
     if (!orb.active || !slime.alive) return;
     const spell = orb.getData('spell') as SpellDef;
     if (spell.id === 'fire') {
-      this.hit(slime, 2 + this.player.stats.magic, orb.x, orb.y);
+      this.hit(slime, 2 + this.player.stats.magic, orb.x, orb.y, { source: 'fire' });
     } else {
-      this.hit(slime, 1 + this.player.stats.magic, orb.x, orb.y, { knockback: 60 });
+      this.hit(slime, 1 + this.player.stats.magic, orb.x, orb.y, { knockback: 60, source: 'water' });
       slime.slow(3500);
     }
     this.popProjectile(orb);
@@ -145,7 +147,7 @@ export class SpellCaster {
 
     for (const slime of this.slimes) {
       if (slime.alive && Phaser.Geom.Rectangle.Overlaps(area, slime.getBounds())) {
-        this.hit(slime, 1, px, py, { knockback: 330, stun: 420 });
+        this.hit(slime, 1, px, py, { knockback: 330, stun: 420, source: 'wind' });
       }
     }
 
@@ -179,7 +181,7 @@ export class SpellCaster {
 
     for (const slime of this.slimes) {
       if (slime.alive && Phaser.Math.Distance.Between(px, py, slime.x, slime.y) <= radius + 6) {
-        this.hit(slime, 2 + this.player.stats.magic, px, py, { knockback: 170, stun: 750 });
+        this.hit(slime, 2 + this.player.stats.magic, px, py, { knockback: 170, stun: 750, source: 'earth' });
       }
     }
 

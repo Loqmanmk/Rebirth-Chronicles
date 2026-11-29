@@ -4,7 +4,7 @@ import { memory } from '../story/memory';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 const BOX_W = 720;
-const BOX_H = 190;
+const BOX_H = 220;
 const CHARS_PER_SECOND = 55;
 const MAX_CHOICES = 4;
 
@@ -134,7 +134,7 @@ export class DialogueBox {
 
   private drawChoices(): void {
     const show = this.revealed && this.choices.length > 0;
-    const top = BOX_H - 14 - this.choices.length * 26;
+    const top = BOX_H - 14 - this.choices.length * 24;
     this.choiceTexts.forEach((t, i) => {
       const choice = this.choices[i];
       t.setVisible(show && Boolean(choice));
@@ -142,7 +142,7 @@ export class DialogueBox {
       const active = i === this.selected;
       t.setText(`${active ? '▶' : ' '} ${i + 1}. ${choice.text}`);
       t.setColor(active ? '#ffd860' : '#c8c8d4');
-      t.setPosition(28, top + i * 26);
+      t.setPosition(28, top + i * 24);
     });
     this.arrow.setVisible(this.revealed && this.choices.length === 0);
   }

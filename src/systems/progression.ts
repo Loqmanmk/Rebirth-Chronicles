@@ -1,3 +1,5 @@
+import { applyGuildBonus, type GuildId } from '../guilds/guilds';
+
 /**
  * Levels, life stages and stats.
  * Every level is one step of the hero's life: you grow older as you level up.
@@ -36,6 +38,8 @@ export interface Stats {
   magic: number;
   /** movement speed multiplier (children have short legs) */
   speed: number;
+  /** mana regeneration multiplier */
+  regen: number;
 }
 
 export function statsForLevel(level: number): Stats {
@@ -46,7 +50,13 @@ export function statsForLevel(level: number): Stats {
     strength: 1 + Math.floor(level / 5),
     magic: Math.floor(level / 4),
     speed: stage === 'Child' ? 1 : stage === 'Teen' ? 1.12 : 1.2,
+    regen: 1,
   };
+}
+
+/** Stats for a level, with the guild bonus on top. */
+export function statsFor(level: number, guild: GuildId | null, rank: number): Stats {
+  return applyGuildBonus(statsForLevel(level), guild, rank);
 }
 
 /** Which player sprite to use at each stage. */

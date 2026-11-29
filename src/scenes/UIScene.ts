@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { SPELLS, SPELL_BY_ID, type SpellId } from '../magic/spells';
 import type { Stats } from '../systems/progression';
 import { Meditation } from '../minigames/Meditation';
+import { GUILD_BY_ID, playerGuild, rankName } from '../guilds/guilds';
 import { currentChapter } from '../story/chapters';
 import { CONVERSATIONS } from '../story/dialogues';
 import { memory } from '../story/memory';
@@ -35,6 +36,12 @@ export class UIScene extends Phaser.Scene {
   private xpFill!: Phaser.GameObjects.Rectangle;
   private statsPanel!: Phaser.GameObjects.Container;
   private statsText!: Phaser.GameObjects.Text;
+  /** guild technique slot (bottom-right) */
+  private guildBox!: Phaser.GameObjects.Container;
+  private guildIcon!: Phaser.GameObjects.Image;
+  private guildCooldown!: Phaser.GameObjects.Rectangle;
+  private guildLabel!: Phaser.GameObjects.Text;
+  private shownGuild = '';
   private dialogue!: DialogueBox;
   private savedNote!: Phaser.GameObjects.Text;
   private questText!: Phaser.GameObjects.Text;
@@ -89,7 +96,7 @@ export class UIScene extends Phaser.Scene {
 
     // stats panel (press C)
     const panelBg = this.add
-      .rectangle(0, 0, 230, 190, 0x1a1420, 0.88)
+      .rectangle(0, 0, 260, 236, 0x1a1420, 0.88)
       .setOrigin(0)
       .setStrokeStyle(2, 0xc9a64a);
     this.statsText = this.add.text(16, 12, '', {
@@ -99,7 +106,7 @@ export class UIScene extends Phaser.Scene {
       lineSpacing: 6,
     });
     this.statsPanel = this.add
-      .container(width - 246, 110, [panelBg, this.statsText])
+      .container(width - 276, 110, [panelBg, this.statsText])
       .setVisible(false);
     this.input.keyboard!.on('keydown-C', () => this.statsPanel.setVisible(!this.statsPanel.visible));
 
@@ -139,6 +146,33 @@ export class UIScene extends Phaser.Scene {
     this.registry.events.on('changedata-knownSpells', this.drawSpells, this);
     this.registry.events.on('changedata-selectedSpell', this.drawSpells, this);
 
+    // guild technique slot, bottom-right (only once you are in a guild)
+    const gFrame = this.add.rectangle(0, 0, SLOT, SLOT, 0x1a1420, 0.75).setOrigin(0).setStrokeStyle(2, 0xc9a64a);
+    this.guildIcon = this.add.image(SLOT / 2, SLOT / 2, 'guild_icons', 'arcane').setScale(3);
+    this.guildCooldown = this.add.rectangle(0, SLOT, SLOT, 0, 0x000000, 0.6).setOrigin(0, 1);
+    const gKey = this.add.text(4, 1, 'G', {
+      fontFamily: FONT,
+      fontSize: '12px',
+      color: '#ffd860',
+      stroke: '#1a1420',
+      strokeThickness: 3,
+    });
+    this.guildLabel = this.add
+      .text(-8, SLOT / 2, '', {
+        fontFamily: FONT,
+        fontSize: '14px',
+        color: '#ffffff',
+        stroke: '#1a1420',
+        strokeThickness: 4,
+        align: 'right',
+        lineSpacing: 2,
+      })
+      .setOrigin(1, 0.5);
+    this.guildBox = this.add
+      .container(width - SLOT - 16, height - 96, [gFrame, this.guildIcon, this.guildCooldown, gKey, this.guildLabel])
+      .setVisible(false);
+    this.shownGuild = '';
+
     // big title when you arrive
     const title = this.add
       .text(width / 2, height * 0.3, data.location, {
@@ -175,7 +209,7 @@ export class UIScene extends Phaser.Scene {
       .text(
         width / 2,
         24,
-        'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R    Talk: E    Stats: C',
+        'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R    Talk: E    Guild: G    Stats: C',
         {
           fontFamily: FONT,
           fontSize: '14px',
@@ -321,7 +355,36 @@ export class UIScene extends Phaser.Scene {
     else this.game.events.emit('dialogue-close');
   }
 
+  private guildLines(): string[] {
+    const mine = playerGuild(memory);
+    if (!mine) return ['Guild: none yet'];
+    return ['', GUILD_BY_ID[mine.id].name, 'Rank: ' + rankName(mine.rank) + '  (' + mine.xp + ' guild XP)'];
+  }
+
+  /** Guild slot: emblem, name, rank, and a dark fill while the technique recharges. */
+  private updateGuild(): void {
+    const mine = playerGuild(memory);
+    const key = mine ? mine.id + mine.rank : '';
+    if (key !== this.shownGuild) {
+      this.shownGuild = key;
+      this.guildBox.setVisible(Boolean(mine));
+      if (mine) {
+        const g = GUILD_BY_ID[mine.id];
+        this.guildIcon.setFrame(mine.id);
+        this.guildLabel.setText(g.technique.name + '\n' + g.name.replace('The ', '') + ' · ' + rankName(mine.rank));
+      }
+      this.drawProgress();
+    }
+    if (!mine) return;
+    const ready: { at: number; duration: number } = this.registry.get('techniqueReady') ?? { at: 0, duration: 1 };
+    const world = this.scene.get('World');
+    const now = world ? world.time.now : this.time.now;
+    const left = Phaser.Math.Clamp((ready.at - now) / ready.duration, 0, 1);
+    this.guildCooldown.height = -SLOT * left;
+  }
+
   update(_time: number, delta: number): void {
+    this.updateGuild();
     this.dialogue.update(delta);
     this.meditation.update(delta);
 
@@ -366,6 +429,7 @@ export class UIScene extends Phaser.Scene {
         'Mana: ' + stats.maxMana,
         'Strength: ' + stats.strength,
         'Magic: +' + stats.magic,
+        ...this.guildLines(),
       ].join('\n'),
     );
   }

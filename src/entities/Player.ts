@@ -5,11 +5,13 @@ import {
   STAGE_SKIN,
   ageForLevel,
   stageForLevel,
+  statsFor,
   statsForLevel,
   xpToNext,
   type Stage,
 } from '../systems/progression';
 import type { PlayerSave } from '../systems/save';
+import type { GuildId } from '../guilds/guilds';
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
 
@@ -38,7 +40,9 @@ const DIRS: Record<Facing, { x: number; y: number; angle: number }> = {
  * The reincarnated hero.
  * Controls: arrows, WASD (QWERTY) or ZQSD (AZERTY). Shift = run. Space or J = sword.
  * K or F = cast the selected spell. 1-5 or R = choose a spell. (E = talk, see VillageScene)
- * Emits 'died' when health reaches 0 and 'cast' (with the spell) when a spell is cast.
+ * G = guild technique (once you are in a guild).
+ * Emits 'died' when health reaches 0, 'cast' (with the spell) when a spell is cast
+ * and 'technique' when G is pressed.
  */
 export class Player extends Phaser.Physics.Arcade.Sprite {
   level = 1;
@@ -56,6 +60,14 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   /** spells the player has learned */
   readonly known = new Set<SpellId>();
   selected: SpellId | null = null;
+
+  /** guild (step 9): changes the stats */
+  guild: GuildId | null = null;
+  guildRank = 1;
+  /** Iron Skin: nothing hurts until then */
+  shieldUntil = 0;
+  /** Flame Blade: the sword burns until then */
+  flameUntil = 0;
 
   /** Area hit by the current swing, or null when not attacking. */
   attackHitbox: Phaser.Geom.Rectangle | null = null;
@@ -82,7 +94,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     body.setCollideWorldBounds(true);
 
     this.keys = scene.input.keyboard!.addKeys(
-      'UP,DOWN,LEFT,RIGHT,W,A,S,D,Z,Q,SHIFT,SPACE,J,K,F,R,ONE,TWO,THREE,FOUR,FIVE',
+      'UP,DOWN,LEFT,RIGHT,W,A,S,D,Z,Q,SHIFT,SPACE,J,K,F,R,G,ONE,TWO,THREE,FOUR,FIVE',
     ) as Record<string, Phaser.Input.Keyboard.Key>;
 
     this.publishHp();
@@ -109,11 +121,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     if (this.dead) return;
 
-    this.mana = Math.min(this.maxMana, this.mana + (MANA_REGEN * delta) / 1000);
+    this.mana = Math.min(this.maxMana, this.mana + (MANA_REGEN * this.stats.regen * delta) / 1000);
     this.scene.registry.set('mana', this.mana);
 
     // blink while invulnerable
     this.setAlpha(now < this.invulnerableUntil && Math.floor(now / 80) % 2 === 0 ? 0.35 : 1);
+    // guild techniques show on the body
+    if (now < this.shieldUntil) this.setTint(0xb8c0d8);
+    else if (now < this.flameUntil) this.setTint(Math.floor(now / 120) % 2 ? 0xffb080 : 0xffd0a0);
+    else if (this.isTinted && this.tintTopLeft !== 0xff6060) this.clearTint();
 
     if (now < this.knockUntil) return; // being pushed back, no control
 
@@ -139,6 +155,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (Phaser.Input.Keyboard.JustDown(k.K) || Phaser.Input.Keyboard.JustDown(k.F)) {
       this.tryCast();
     }
+    if (Phaser.Input.Keyboard.JustDown(k.G) && this.guild) this.emit('technique');
 
     if (now < this.attackUntil) {
       this.setVelocity(0, 0); // stand still while swinging
@@ -224,7 +241,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   restore(data: PlayerSave): void {
     this.level = Phaser.Math.Clamp(Math.floor(data.level), 1, MAX_LEVEL);
     this.xp = Math.max(0, data.xp);
-    this.stats = statsForLevel(this.level);
+    this.stats = this.computeStats();
     this.maxHp = this.stats.maxHp;
     this.maxMana = this.stats.maxMana;
     this.hp = Phaser.Math.Clamp(data.hp, 1, this.maxHp);
@@ -267,7 +284,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   private levelUp(silent = false): void {
     const oldStage = this.stage;
     this.level++;
-    this.stats = statsForLevel(this.level);
+    this.stats = this.computeStats();
     this.maxHp = this.stats.maxHp;
     this.maxMana = this.stats.maxMana;
     if (!this.dead) this.hp = this.maxHp; // a level up heals you
@@ -357,12 +374,52 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.publishHp();
   }
 
+  // ------------------------------------------------------------- guild
+
+  private computeStats() {
+    return statsFor(this.level, this.guild, this.guildRank);
+  }
+
+  /** Join (or leave, with null) a guild, or change rank. Stats change at once. */
+  setGuild(guild: GuildId | null, rank: number): void {
+    this.guild = guild;
+    this.guildRank = rank;
+    this.stats = this.computeStats();
+    this.maxHp = this.stats.maxHp;
+    this.maxMana = this.stats.maxMana;
+    this.hp = Math.min(this.hp, this.maxHp);
+    this.mana = Math.min(this.mana, this.maxMana);
+    this.publishHp();
+    this.publishMagic();
+    this.publishProgress();
+  }
+
+  /** Shadow Step: a quick dash where the player looks, untouchable. */
+  dash(speed: number, time: number): void {
+    const now = this.scene.time.now;
+    const dir = DIRS[this.facing];
+    this.setVelocity(dir.x * speed, dir.y * speed);
+    this.knockUntil = now + time;
+    this.invulnerableUntil = Math.max(this.invulnerableUntil, now + time + 120);
+    this.attackHitbox = null;
+  }
+
+  spendMana(amount: number): boolean {
+    if (this.mana < amount) {
+      this.scene.game.events.emit('mana-fail');
+      return false;
+    }
+    this.mana -= amount;
+    this.scene.registry.set('mana', this.mana);
+    return true;
+  }
+
   // ------------------------------------------------------------ damage
 
   /** Take damage from something at (fromX, fromY). */
   hurt(damage: number, fromX: number, fromY: number): void {
     const now = this.scene.time.now;
-    if (this.dead || this.busy || now < this.invulnerableUntil) return;
+    if (this.dead || this.busy || now < this.invulnerableUntil || now < this.shieldUntil) return;
 
     this.hp = Math.max(0, this.hp - damage);
     this.publishHp();

@@ -40,6 +40,8 @@ export function buildAcademy(): WorldMap {
   k.fill(51, 8, 52, 14, Tile.PATH); // up to the ruins
   k.fill(46, 13, 47, 14, Tile.PATH); // library door
   k.fill(43, 25, 50, 26, Tile.PATH); // into the gardens
+  k.fill(43, 22, W - 1, 23, Tile.PATH); // road east to Lunaris City
+  k.reserve(42, 21, W - 1, 24);
   k.reserve(0, 20, 18, 25);
   k.reserve(17, 13, 43, 32);
   k.reserve(8, 12, 11, 22);
@@ -121,6 +123,7 @@ export function buildAcademy(): WorldMap {
       west: { x: 2 * TILE + 8, y: 23 * TILE + 4 },
       dorm: { x: 10 * TILE, y: 16 * TILE },
       undercroft: { x: 52 * TILE, y: 9 * TILE + 8 },
+      east: { x: (W - 3) * TILE, y: 23 * TILE + 4 },
     },
     exits: [
       { x: 0, y: 21 * TILE, w: 6, h: 4 * TILE, to: 'village', entry: 'east' },
@@ -133,6 +136,16 @@ export function buildAcademy(): WorldMap {
         entry: 'top',
         lockedUnless: 'undercroftKey',
         lockedText: 'Heavy chains and a glowing seal block the stairs.',
+      },
+      {
+        x: W * TILE - 6,
+        y: 21 * TILE,
+        w: 6,
+        h: 4 * TILE,
+        to: 'lunaris',
+        entry: 'west',
+        lockedUnless: 'chapter2Done',
+        lockedText: 'The road to Lunaris City.\nFinish your studies first.',
       },
     ],
     faint: {

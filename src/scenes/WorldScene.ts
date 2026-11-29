@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { TILE, Tile } from '../art/textures';
 import { Enemy, type EnemyKind } from '../entities/Enemy';
 import { Player } from '../entities/Player';
+import { playerGuild } from '../guilds/guilds';
+import { resetTechnique, useTechnique } from '../guilds/techniques';
 import { SpellCaster, type HitOptions } from '../magic/SpellCaster';
 import { SPELL_BY_ID, type SpellDef, type SpellId } from '../magic/spells';
 import { STORY_HOOKS } from '../story/chapters';
@@ -133,6 +135,7 @@ export class WorldScene extends Phaser.Scene {
     for (const def of map.objects) {
       const image = this.add.sprite(def.x, def.y, def.key, def.frame).setOrigin(0.5, 1).setDepth(def.y);
       if (def.anim) image.play({ key: def.anim, startFrame: Math.floor(Math.random() * 2) });
+      if (def.tint !== undefined) image.setTint(def.tint);
       let zone: Phaser.GameObjects.Zone | null = null;
       if (def.solid) {
         const { w, h, offsetY = 0 } = def.solid;
@@ -176,6 +179,9 @@ export class WorldScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.ground);
     this.physics.add.collider(this.player, this.solids);
     this.player.on('died', () => this.onPlayerDied());
+    const guild = playerGuild(memory);
+    this.player.guild = guild?.id ?? null;
+    this.player.guildRank = guild?.rank ?? 1;
     if (data.carry) {
       this.player.restore({ ...data.carry, x: entry.x, y: entry.y });
     } else if (saved) {
@@ -183,6 +189,9 @@ export class WorldScene extends Phaser.Scene {
     }
     if (memory.has('chapter1Done')) this.player.growTo(6); // the time skip, if the game closed during it
     if (memory.has('chapter2Done')) this.player.growTo(10);
+    this.player.setGuild(this.player.guild, this.player.guildRank);
+    resetTechnique();
+    this.registry.set('techniqueReady', { at: 0, duration: 1 });
     this.time.addEvent({ delay: AUTOSAVE_EVERY, loop: true, callback: () => this.saveGame() });
 
     // --- hit effects
@@ -237,7 +246,11 @@ export class WorldScene extends Phaser.Scene {
     const caster = new SpellCaster(this, this.player, this.enemies, this.solids, this.ground, (e, dmg, x, y, opts) =>
       this.hitEnemy(e, dmg, x, y, opts),
     );
-    this.player.on('cast', (spell: SpellDef) => caster.cast(spell));
+    this.player.on('technique', () => useTechnique(this.api));
+    this.player.on('cast', (spell: SpellDef) => {
+      memory.bump('casts', spell.id);
+      caster.cast(spell);
+    });
 
     this.shrines = map.shrines.map(({ spell, x, y }) => {
       this.add.image(x, y, 'pedestal').setOrigin(0.5, 1).setDepth(y - 6);
@@ -352,6 +365,7 @@ export class WorldScene extends Phaser.Scene {
         return scene.enemies;
       },
       addEnemy: (kind, x, y) => this.addEnemy(kind, x, y),
+      hit: (enemy, damage, x, y, opts) => this.hitEnemy(enemy, damage, x, y, opts),
       giveXp: (amount, x, y) => this.giveXp(amount, x ?? this.player.x, y ?? this.player.y - 8),
       toast: (text) => this.game.events.emit('toast', text),
       save: () => this.saveGame(),
@@ -474,6 +488,7 @@ export class WorldScene extends Phaser.Scene {
     if (!killed) return;
 
     if (enemy.kind !== 'dummy') {
+      memory.bump('kills', opts?.source ?? 'sword');
       this.gooSparks.setParticleTint(enemy.kind === 'slime' || enemy.kind === 'king' ? 0x4fc878 : 0xc8c4d0);
       this.gooSparks.explode(enemy.isBoss ? 40 : 12, enemy.x, enemy.y);
       if (enemy.xp > 0) this.giveXp(enemy.xp, enemy.x, enemy.y);
@@ -489,7 +504,9 @@ export class WorldScene extends Phaser.Scene {
       if (!enemy.active || !enemy.alive || enemy.lastHitId === this.player.attackId) continue;
       if (!Phaser.Geom.Rectangle.Overlaps(hitbox, enemy.getBounds())) continue;
       enemy.lastHitId = this.player.attackId;
-      this.hitEnemy(enemy, this.player.stats.strength, this.player.x, this.player.y);
+      const flame = this.time.now < this.player.flameUntil ? 2 : 0;
+      this.hitEnemy(enemy, this.player.stats.strength + flame, this.player.x, this.player.y, { source: 'sword' });
+      if (flame) this.api.burst(enemy.x, enemy.y, 0xff7a30, 6);
     }
   }
 

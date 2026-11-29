@@ -103,7 +103,10 @@ const headmistress: Conversation = {
       },
     },
     after: {
-      text: 'The Trial of Destiny will choose your guild. Be ready for it.',
+      text: (m) =>
+        m.has('guild')
+          ? 'So the guilds have you now. Do not forget where you learned your first real spell.'
+          : 'The Trial of Destiny is held in Lunaris City. Follow the road east from the courtyard.',
     },
   },
 };

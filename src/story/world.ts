@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import type { Enemy, EnemyKind } from '../entities/Enemy';
 import type { Player } from '../entities/Player';
+import type { HitOptions } from '../magic/SpellCaster';
 import type { MapId, Point, WorldMap } from '../world/types';
 
 /**
@@ -14,6 +15,8 @@ export interface WorldApi {
   readonly player: Player;
   readonly enemies: Enemy[];
   addEnemy(kind: EnemyKind, x: number, y: number): Enemy;
+  /** damage an enemy, like a sword or a spell would */
+  hit(enemy: Enemy, damage: number, fromX: number, fromY: number, opts?: HitOptions): void;
   /** give XP, with a small floating "+N XP" (at the player when no position is given) */
   giveXp(amount: number, x?: number, y?: number): void;
   toast(text: string): void;

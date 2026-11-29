@@ -2,7 +2,7 @@ import type { EnemyKind } from '../entities/Enemy';
 import type { SpellId } from '../magic/spells';
 
 /** Every place the player can be. */
-export type MapId = 'village' | 'academy' | 'undercroft';
+export type MapId = 'village' | 'academy' | 'undercroft' | 'lunaris' | 'destiny';
 
 export interface Point {
   x: number;
@@ -30,6 +30,7 @@ export interface MapObject extends Conditional {
   frame?: string;
   /** animation to play (e.g. a torch flame) */
   anim?: string;
+  tint?: number;
 }
 
 /** Someone (or something) you can press E on. The id is its conversation id. */

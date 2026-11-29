@@ -22,6 +22,7 @@ Then open http://localhost:5173
 - Cast spell: K or F
 - Choose spell: 1-5, or R for the next one
 - Talk: E (also confirms in conversations; Up/Down or numbers pick an answer)
+- Guild technique: G (after joining a guild)
 - Stats panel: C
 
 ## Roadmap
@@ -34,7 +35,7 @@ Then open http://localhost:5173
 - [x] Step 6 — Save / load (autosave, title screen)
 - [x] Step 7 — Chapter 1: A Second Childhood (intro, quests, mini-games, King Slime, ending)
 - [x] Step 8 — Chapter 2: The Academy (new maps, trial, duel, the Undercroft dungeon, Crystal Golem, ending)
-- [ ] Step 9 — Trial of Destiny and the 7 guilds
+- [x] Step 9 — Chapter 3: Lunaris City, the Trial of Destiny, 7 guilds (bonuses, techniques, ranks, missions)
 - [ ] Step 10 — New regions and the adult arc
 
 ## Project structure
@@ -44,7 +45,9 @@ src/
   main.ts              game config
   art/textures.ts      placeholder pixel art drawn in code
   art/chapter2Art.ts   academy, dungeon, new enemies and characters
-  world/               maps: village, academy, undercroft (+ shared types and helpers)
+  art/chapter3Art.ts   Lunaris City, Hall of Destiny, guild pavilions and emblems
+  world/               maps: village, academy, undercroft, lunaris, destiny (+ shared types and helpers)
+  guilds/              the 7 guilds, techniques, Trial of Destiny scoring, missions
   entities/Player.ts   player movement, attack, health
   entities/Enemy.ts    every enemy: slimes, bats, wisps, sentinels, bosses, the duel
   minigames/           target practice, meditation
