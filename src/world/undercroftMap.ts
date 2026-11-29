@@ -80,7 +80,7 @@ export function buildUndercroft(): WorldMap {
     ground: k.ground,
     objects: k.objects,
     npcs: [
-      { id: 'chest', key: 'chest', frame: 'closed', ...k.at(30, 30), static: true, solid: { w: 14, h: 8 } },
+      { id: 'chest', key: 'chest', frame: 'closed', frameIf: { flag: 'runeKey', frame: 'open' }, ...k.at(30, 30), static: true, solid: { w: 14, h: 8 } },
       {
         id: 'gate',
         key: 'gate',

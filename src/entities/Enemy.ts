@@ -11,10 +11,13 @@ import type { Player } from './Player';
  * Enemies that attack from afar do not create the attack themselves: they emit
  *   'shoot'  (x, y, angle, speed, damage, color)
  *   'slam'   (x, y, radius, delay, damage)
- *   'summon' (x, y, count)
+ *   'summon' (x, y, count, kind)
  * and the world scene makes it happen.
  */
-export type EnemyKind = 'slime' | 'king' | 'dummy' | 'bat' | 'wisp' | 'sentinel' | 'golem' | 'duelist';
+export type EnemyKind =
+  | 'slime' | 'king' | 'dummy' | 'bat' | 'wisp' | 'sentinel' | 'golem' | 'duelist'
+  // chapter 4: the Wildlands
+  | 'wolf' | 'thornling' | 'salamander' | 'rockback' | 'blightwood' | 'ashwyrm';
 
 type Behavior = 'chase' | 'flutter' | 'ranged' | 'boss' | 'duelist' | 'none';
 
@@ -48,9 +51,12 @@ interface EnemyConfig {
   tint?: number;
   death: 'squish' | 'fade';
   /** ranged attack */
-  shot?: { every: number; speed: number; damage: number; color: number; keepAway: number };
+  /** ranged attack; spread = number of projectiles in a fan (default 1) */
+  shot?: { every: number; speed: number; damage: number; color: number; keepAway: number; spread?: number };
   /** boss ground slam */
   slam?: { every: number; radius: number; delay: number; damage: number };
+  /** boss: helpers it calls at half health */
+  summon?: { kind: EnemyKind; count: number };
 }
 
 const CONFIG: Record<EnemyKind, EnemyConfig> = {
@@ -97,6 +103,52 @@ const CONFIG: Record<EnemyKind, EnemyConfig> = {
     wanderSpeed: 0, chaseSpeed: 22, sight: 150, leash: 400,
     damage: 2, xp: 150, respawnTime: 0, weight: 0.12, death: 'fade',
     slam: { every: 3800, radius: 44, delay: 850, damage: 2 },
+    summon: { kind: 'bat', count: 3 },
+  },
+  // ---------------------------------------------------- chapter 4
+  wolf: {
+    name: 'Grey Wolf', texture: 'wolf', frame: 'a', anim: 'wolf-run', behavior: 'chase',
+    hp: 12, scale: 1, body: { w: 14, h: 6, ox: 4, oy: 10 },
+    wanderSpeed: 20, chaseSpeed: 66, sight: 100, leash: 190,
+    damage: 2, xp: 18, respawnTime: 40000, weight: 0.9, death: 'fade',
+  },
+  thornling: {
+    name: 'Thornling', texture: 'thornling', frame: 'a', anim: 'thornling-walk', behavior: 'ranged',
+    hp: 10, scale: 1, body: { w: 10, h: 6, ox: 3, oy: 12 },
+    wanderSpeed: 10, chaseSpeed: 26, sight: 115, leash: 170,
+    damage: 1, xp: 16, respawnTime: 0, weight: 0.8, death: 'fade',
+    shot: { every: 2500, speed: 80, damage: 1, color: 0x7be09a, keepAway: 60 },
+  },
+  salamander: {
+    name: 'Salamander', texture: 'salamander', frame: 'a', anim: 'salamander-walk', behavior: 'ranged',
+    hp: 12, scale: 1, body: { w: 14, h: 6, ox: 4, oy: 6 },
+    wanderSpeed: 18, chaseSpeed: 44, sight: 120, leash: 180,
+    damage: 2, xp: 20, respawnTime: 0, weight: 0.9, death: 'fade',
+    shot: { every: 2600, speed: 92, damage: 2, color: 0xff7a30, keepAway: 72 },
+  },
+  rockback: {
+    name: 'Rockback', texture: 'rockback', behavior: 'chase',
+    hp: 26, scale: 1, body: { w: 14, h: 6, ox: 3, oy: 13 },
+    wanderSpeed: 0, chaseSpeed: 26, sight: 80, leash: 140,
+    damage: 3, xp: 26, respawnTime: 0, weight: 0.3, death: 'fade',
+  },
+  blightwood: {
+    name: 'The Blightwood', texture: 'blightwood', frame: 'a', anim: 'blightwood-sway', behavior: 'boss',
+    hp: 140, scale: 1.5, body: { w: 22, h: 8, ox: 7, oy: 31 },
+    wanderSpeed: 0, chaseSpeed: 18, sight: 170, leash: 400,
+    damage: 3, xp: 250, respawnTime: 0, weight: 0.08, death: 'fade',
+    slam: { every: 3600, radius: 52, delay: 900, damage: 3 },
+    shot: { every: 3000, speed: 85, damage: 2, color: 0xc040e0, keepAway: 0, spread: 5 },
+    summon: { kind: 'thornling', count: 2 },
+  },
+  ashwyrm: {
+    name: 'The Ashwyrm', texture: 'ashwyrm', frame: 'a', anim: 'ashwyrm-fly', behavior: 'boss',
+    hp: 170, scale: 1.4, body: { w: 24, h: 10, ox: 10, oy: 22 },
+    wanderSpeed: 0, chaseSpeed: 30, sight: 180, leash: 400,
+    damage: 3, xp: 320, respawnTime: 0, weight: 0.08, death: 'fade',
+    slam: { every: 4600, radius: 56, delay: 850, damage: 3 },
+    shot: { every: 2200, speed: 105, damage: 2, color: 0xff5a20, keepAway: 0, spread: 3 },
+    summon: { kind: 'salamander', count: 2 },
   },
   duelist: {
     name: 'Cassius', texture: 'npc_cassius', frame: 'down0', walker: true, behavior: 'duelist',
@@ -164,7 +216,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.nextShotAt = now + 1200 + Math.random() * 1200;
     this.nextSlamAt = now + 2500;
 
-    this.barW = kind === 'king' || kind === 'golem' ? 30 : 12;
+    this.barW = cfg.behavior === 'boss' || kind === 'king' ? 30 : 12;
     this.barBack = scene.add.rectangle(x, y, this.barW + 2, 3, 0x1a1420).setVisible(false);
     this.barFill = scene.add
       .rectangle(x, y, this.barW, 1, 0xe0404a)
@@ -178,7 +230,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   get isBoss(): boolean {
-    return this.kind === 'king' || this.kind === 'golem';
+    return this.cfg.behavior === 'boss' || this.kind === 'king';
   }
 
   /** True when touching this enemy should hurt the player. */
@@ -279,6 +331,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     }
     const speed = this.cfg.chaseSpeed * (this.enraged ? 1.5 : 1) * slow;
     this.scene.physics.moveToObject(this, player, speed);
+    this.tryShoot(player);
   }
 
   /** Cassius: runs at you with his sword and throws water bolts */
@@ -293,7 +346,11 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (!shot || now < this.nextShotAt) return;
     this.nextShotAt = now + shot.every + Math.random() * 500;
     const angle = Phaser.Math.Angle.Between(this.x, this.y, player.x, player.y + 2);
-    this.emit('shoot', this.x, this.y, angle, shot.speed, shot.damage, shot.color);
+    const n = shot.spread ?? 1;
+    for (let i = 0; i < n; i++) {
+      const a = angle + (i - (n - 1) / 2) * 0.32;
+      this.emit('shoot', this.x, this.y, a, shot.speed, shot.damage, shot.color);
+    }
   }
 
   private wander(delta: number, slow: number): void {
@@ -376,7 +433,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     // the golem gets angry at half health and calls for help
     if (this.cfg.behavior === 'boss' && !this.enraged && this.hp > 0 && this.hp <= this.maxHp / 2) {
       this.enraged = true;
-      this.emit('summon', this.x, this.y, 3);
+      const help = this.cfg.summon ?? { kind: 'bat', count: 3 };
+      this.emit('summon', this.x, this.y, help.count, help.kind);
     }
 
     if (this.hp > 0) return false;

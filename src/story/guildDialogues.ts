@@ -244,7 +244,8 @@ const board: Conversation = {
     },
     list: {
       text: 'Missions for your guild. Take one:',
-      choices: [...missionChoices, { text: 'Not now.' }],
+      // the box shows four choices at most: four missions (step away to cancel)
+      choices: missionChoices.slice(0, 4),
     },
     accepted: {
       text: (m) => `Mission taken: ${activeMission(m)?.mission.title}. Come back here when it is done.`,
@@ -315,8 +316,25 @@ const ranking: Conversation = {
 const guard: Conversation = {
   npc: 'guard',
   name: 'City Guard',
-  start: () => 'closed',
+  start: (m) => {
+    if (m.has('wildlandsOpen')) return 'open';
+    return m.has('chapter3Done') ? 'letThrough' : 'closed';
+  },
   nodes: {
+    letThrough: {
+      text: 'A guild member? Then you are exactly who we need. The road wardens have a camp at the Crossroads, south of this gate. Report to Captain Rhea.',
+      next: 'letThrough2',
+    },
+    letThrough2: {
+      text: '(He swings the gate open.) Good luck out there. Wolves first, then worse.',
+      run: (m, api) => {
+        m.set('wildlandsOpen');
+        api.event('wildlands-open');
+      },
+    },
+    open: {
+      text: 'The gate is open for you. Captain Rhea is at the Crossroads, to the south.',
+    },
     closed: {
       text: 'The Wildlands road is closed. Monsters on every path since the tremors began. When the guilds clear the roads, we open the gate.',
     },

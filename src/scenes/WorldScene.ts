@@ -3,6 +3,7 @@ import { TILE, Tile } from '../art/textures';
 import { Enemy, type EnemyKind } from '../entities/Enemy';
 import { Player } from '../entities/Player';
 import { playerGuild } from '../guilds/guilds';
+import { blessings } from '../story/chapter4';
 import { resetTechnique, useTechnique } from '../guilds/techniques';
 import { SpellCaster, type HitOptions } from '../magic/SpellCaster';
 import { SPELL_BY_ID, type SpellDef, type SpellId } from '../magic/spells';
@@ -182,6 +183,7 @@ export class WorldScene extends Phaser.Scene {
     const guild = playerGuild(memory);
     this.player.guild = guild?.id ?? null;
     this.player.guildRank = guild?.rank ?? 1;
+    this.player.bonus = blessings(memory);
     if (data.carry) {
       this.player.restore({ ...data.carry, x: entry.x, y: entry.y });
     } else if (saved) {
@@ -415,9 +417,10 @@ export class WorldScene extends Phaser.Scene {
       p.image.setVisible(visible);
       if (p.zone) (p.zone.body as Phaser.Physics.Arcade.StaticBody).enable = visible;
     }
-    // the chest is open once its key was taken
+    // things that change with the story: an opened chest, a lit beacon...
     for (const npc of this.npcs) {
-      if (npc.spawn.id === 'chest') npc.sprite.setFrame(memory.has('runeKey') ? 'open' : 'closed');
+      const alt = npc.spawn.frameIf;
+      if (alt) npc.sprite.setFrame(memory.has(alt.flag) ? alt.frame : (npc.spawn.frame ?? 0));
     }
   }
 
@@ -431,12 +434,12 @@ export class WorldScene extends Phaser.Scene {
     enemy.on('slam', (sx: number, sy: number, radius: number, delay: number, damage: number) =>
       this.enemySlam(enemy, sx, sy, radius, delay, damage),
     );
-    enemy.on('summon', (sx: number, sy: number, count: number) => {
+    enemy.on('summon', (sx: number, sy: number, count: number, kind: EnemyKind) => {
       for (let i = 0; i < count; i++) {
         const a = (i / count) * Math.PI * 2;
-        this.addEnemy('bat', sx + Math.cos(a) * 30, sy + Math.sin(a) * 24);
+        this.addEnemy(kind, sx + Math.cos(a) * 34, sy + Math.sin(a) * 26);
       }
-      this.game.events.emit('toast', 'The golem roars! Bats pour out of the cracks.');
+      this.game.events.emit('toast', `${enemy.displayName} roars and calls for help!`);
     });
     this.enemies.push(enemy);
     return enemy;
@@ -579,10 +582,16 @@ export class WorldScene extends Phaser.Scene {
     for (const exit of this.map.exits) {
       if (fx < exit.x || fx > exit.x + exit.w || fy < exit.y || fy > exit.y + exit.h) continue;
 
-      if (exit.lockedUnless && !memory.has(exit.lockedUnless)) {
+      const flagLocked = exit.lockedUnless && !memory.has(exit.lockedUnless);
+      const levelLocked = exit.minLevel !== undefined && p.level < exit.minLevel;
+      if (flagLocked || levelLocked) {
         if (this.time.now >= this.nextLockedMsgAt) {
           this.nextLockedMsgAt = this.time.now + 2500;
-          this.game.events.emit('toast', exit.lockedText ?? 'The way is closed.');
+          const text = flagLocked
+            ? exit.lockedText ?? 'The way is closed.'
+            : `The path ahead is too dangerous.
+You need to be level ${exit.minLevel}.`;
+          this.game.events.emit('toast', text);
         }
         // step back out of the exit
         const cx = exit.x + exit.w / 2;

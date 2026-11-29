@@ -36,7 +36,8 @@ Then open http://localhost:5173
 - [x] Step 7 — Chapter 1: A Second Childhood (intro, quests, mini-games, King Slime, ending)
 - [x] Step 8 — Chapter 2: The Academy (new maps, trial, duel, the Undercroft dungeon, Crystal Golem, ending)
 - [x] Step 9 — Chapter 3: Lunaris City, the Trial of Destiny, 7 guilds (bonuses, techniques, ranks, missions)
-- [ ] Step 10 — New regions and the adult arc
+- [x] Step 10 — Chapter 4: Echoes of the First Life (Wildlands, Eldra Woods, Drake Peaks, 2 bosses, memory fragments, the Pale Stranger)
+- [ ] Step 11 — Chapter 5: the Abyss Realm, the master stage (home, apprentices), crafting, sound and art polish
 
 ## Project structure
 
@@ -46,7 +47,8 @@ src/
   art/textures.ts      placeholder pixel art drawn in code
   art/chapter2Art.ts   academy, dungeon, new enemies and characters
   art/chapter3Art.ts   Lunaris City, Hall of Destiny, guild pavilions and emblems
-  world/               maps: village, academy, undercroft, lunaris, destiny (+ shared types and helpers)
+  art/chapter4Art.ts   Wildlands, forest, mountain, new monsters and bosses
+  world/               maps: village, academy, undercroft, lunaris, destiny, crossroads, eldra, drake
   guilds/              the 7 guilds, techniques, Trial of Destiny scoring, missions
   entities/Player.ts   player movement, attack, health
   entities/Enemy.ts    every enemy: slimes, bats, wisps, sentinels, bosses, the duel

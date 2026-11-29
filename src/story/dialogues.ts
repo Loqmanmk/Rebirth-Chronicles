@@ -1,6 +1,7 @@
 import { ACADEMY_CONVERSATIONS } from './academyDialogues';
 import type { Conversation } from './dialogue';
 import { GUILD_CONVERSATIONS } from './guildDialogues';
+import { WILD_CONVERSATIONS } from './wildDialogues';
 
 /**
  * Conversations of Willowbrook Village.
@@ -385,4 +386,5 @@ export const CONVERSATIONS: Record<string, Conversation> = {
   villager,
   ...ACADEMY_CONVERSATIONS,
   ...GUILD_CONVERSATIONS,
+  ...WILD_CONVERSATIONS,
 };

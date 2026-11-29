@@ -20,9 +20,15 @@ export const Tile = {
   STONE_FLOOR: 7,
   WALL: 8,
   SAND: 9,
+  FOREST: 10,
+  FOREST_FERN: 11,
+  ROCK: 12,
+  ASH: 13,
+  LAVA: 14,
+  DIRT: 15,
 } as const;
 
-const TILE_COUNT = 10;
+const TILE_COUNT = 16;
 
 export type Ctx = CanvasRenderingContext2D;
 
@@ -141,6 +147,43 @@ function makeTiles(scene: Phaser.Scene): void {
     for (let x = shift; x < TILE; x += 8) rect(ctx, ox + x, y, 1, 4, '#1d1b25');
     rect(ctx, ox + shift + 2, y + 1, 3, 1, '#35323f');
   }
+
+  // forest floor (Eldra Woods)
+  ox = Tile.FOREST * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#2f6a3a');
+  speckle(ctx, rng, ox, ['#3a7a44', '#285c32', '#356f3e'], 22);
+  ox = Tile.FOREST_FERN * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#2f6a3a');
+  speckle(ctx, rng, ox, ['#3a7a44', '#285c32'], 14);
+  for (const [x, y] of [[4, 5], [11, 10]]) {
+    rect(ctx, ox + x, y, 1, 4, '#4f9a5a');
+    rect(ctx, ox + x - 2, y + 1, 2, 1, '#4f9a5a');
+    rect(ctx, ox + x + 1, y + 2, 2, 1, '#4f9a5a');
+    rect(ctx, ox + x - 2, y + 3, 2, 1, '#4f9a5a');
+  }
+
+  // mountain rock and ash (Drake Peaks)
+  ox = Tile.ROCK * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#6d6070');
+  speckle(ctx, rng, ox, ['#7a6c7c', '#5d5262', '#685a6a'], 24);
+  rect(ctx, ox + 3, 6, 5, 1, '#4f4554');
+  rect(ctx, ox + 9, 12, 4, 1, '#4f4554');
+  ox = Tile.ASH * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#4a4048');
+  speckle(ctx, rng, ox, ['#3c343a', '#585058', '#7a3a2a'], 20);
+
+  // lava (solid, like water)
+  ox = Tile.LAVA * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#c8401a');
+  rect(ctx, ox + 2, 3, 6, 2, '#ff9a30');
+  rect(ctx, ox + 9, 9, 5, 2, '#ff9a30');
+  rect(ctx, ox + 4, 12, 3, 1, '#ffd860');
+  rect(ctx, ox + 11, 2, 3, 1, '#8a2a10');
+
+  // dirt road (Wildlands)
+  ox = Tile.DIRT * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#8a6a48');
+  speckle(ctx, rng, ox, ['#7a5c3e', '#9a7a56', '#6e5236'], 24);
 
   // training-yard sand
   ox = Tile.SAND * TILE;

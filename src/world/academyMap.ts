@@ -100,7 +100,7 @@ export function buildAcademy(): WorldMap {
   const npcs = [
     npc('headmistress', 30, 15),
     npc('nurse', 12, 15),
-    npc('lyra', 49, 14),
+    { ...npc('lyra', 49, 14), hideIf: 'wildlandsOpen' },
     { ...npc('cassius', 35, 27), hideIf: 'duelWon' },
     { ...npc('cassius', 13, 32), id: 'cassius', showIf: 'duelWon' }, // trains in the yard afterwards
     npc('instructor', 8, 29),

@@ -16,10 +16,12 @@ export interface Counters {
   casts: Record<string, number>;
   techniqueUses: number;
   arenaWins: number;
+  /** enemies defeated in the Wildlands (chapter 4) */
+  wildKills: number;
 }
 
 function freshCounters(): Counters {
-  return { slimesKilled: 0, fainted: 0, kills: {}, casts: {}, techniqueUses: 0, arenaWins: 0 };
+  return { slimesKilled: 0, fainted: 0, kills: {}, casts: {}, techniqueUses: 0, arenaWins: 0, wildKills: 0 };
 }
 
 export interface MemoryData {

@@ -194,6 +194,11 @@ const lyra: Conversation = {
   npc: 'lyra',
   name: 'Lyra',
   start: (m) => {
+    if (m.has('wildlandsOpen')) {
+      if (!m.has('lyraWild')) return 'wild';
+      if (m.has('sylvanBlessing') && !m.has('lyraTruth')) return 'truth';
+      return 'wildLater';
+    }
     if (!m.has('enrolled')) return 'stranger';
     if (!m.has('metLyra')) return 'first';
     if (m.has('golemDefeated') && !m.has('lyraAfterGolem')) return 'afterGolem';
@@ -201,6 +206,67 @@ const lyra: Conversation = {
     return 'later';
   },
   nodes: {
+    // ------------------------------------------------ chapter 4: the Wildlands
+    wild: {
+      text: 'You made it! The Academy sent me to study the tremors. The wardens are... a lot. Rhea made me peel potatoes.',
+      run: (m) => m.set('lyraWild'),
+      next: 'wild2',
+    },
+    wild2: {
+      text: 'Be careful in the woods. And when you come back... can we talk? There is something I have wanted to tell you for years.',
+    },
+    truth: {
+      text: '(She sits by the fire and pats the log beside her.) Back then, at the Academy, you said "my old world". I never forgot it.',
+      next: 'truth2',
+    },
+    truth2: {
+      text: 'I am like you. The crystal in the Undercroft said Subject 02. I think I am Subject 03. I woke up here at four years old, screaming in a language nobody knew.',
+      next: 'truth3',
+    },
+    truth3: {
+      text: 'In my first life I was a nurse. Night shifts. I died in a fire, in a building full of servers. The sign on the door said REBIRTH.',
+      choices: [
+        {
+          text: 'We are not alone anymore.',
+          next: 'friend',
+          run: (m) => {
+            m.set('lyraTruth');
+            m.like('lyra', 2);
+          },
+        },
+        {
+          text: '(Take her hand.) Whatever happens, I am with you.',
+          next: 'close',
+          run: (m) => {
+            m.set('lyraTruth');
+            m.set('lyraLove');
+            m.like('lyra', 3);
+          },
+        },
+        {
+          text: 'Then who is Subject 01?',
+          next: 'who',
+          run: (m) => m.set('lyraTruth'),
+        },
+      ],
+    },
+    friend: {
+      text: '(She laughs, and wipes her eyes.) No. We are not. Thank you. Now go, before I start crying into the potatoes.',
+    },
+    close: {
+      text: '(She holds your hand for a long moment, and does not let go.) ...Then come back. From every mountain. Promise.',
+    },
+    who: {
+      text: 'I do not know. But I dream of a man with a white face, standing in front of a door. And in the dream, he is smiling.',
+    },
+    wildLater: {
+      text: (m) => {
+        if (m.has('strangerMet')) return 'The Abyss... If you go in there, I am going with you. Do not even try to argue.';
+        if (m.has('lyraLove')) return '(She smiles at you over the fire.) You came back. Good. Keep doing that.';
+        if (m.has('lyraTruth')) return 'Two of us from the old world, by one campfire. What are the odds?';
+        return 'Go on. The woods are west. I will be right here, peeling potatoes.';
+      },
+    },
     stranger: {
       text: '...Sorry, I am reading. Are you a new student? You should see the Headmistress first.',
     },

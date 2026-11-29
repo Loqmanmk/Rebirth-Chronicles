@@ -1,4 +1,7 @@
 import { buildAcademy } from './academyMap';
+import { buildCrossroads } from './crossroadsMap';
+import { buildDrake } from './drakeMap';
+import { buildEldra } from './eldraMap';
 import { buildDestiny } from './destinyMap';
 import { buildLunaris } from './lunarisMap';
 import type { MapId, WorldMap } from './types';
@@ -11,6 +14,9 @@ const BUILDERS: Record<MapId, () => WorldMap> = {
   undercroft: buildUndercroft,
   lunaris: buildLunaris,
   destiny: buildDestiny,
+  crossroads: buildCrossroads,
+  eldra: buildEldra,
+  drake: buildDrake,
 };
 
 export function buildMap(id: MapId): WorldMap {

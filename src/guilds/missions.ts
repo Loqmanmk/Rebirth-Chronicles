@@ -50,6 +50,16 @@ export const MISSIONS: Mission[] = [
     xp: 30,
     counter: (m) => m.counters.techniqueUses,
   },
+  {
+    id: 'patrol',
+    title: 'Wildlands Patrol',
+    short: 'defeat 12 enemies in the Wildlands',
+    text: 'The road wardens need help. Defeat 12 enemies anywhere in the Wildlands.',
+    target: 12,
+    guildXp: 70,
+    xp: 80,
+    counter: (m) => m.counters.wildKills,
+  },
 ];
 
 export const MISSION_BY_ID = Object.fromEntries(MISSIONS.map((x) => [x.id, x])) as Record<string, Mission>;

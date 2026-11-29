@@ -2,7 +2,9 @@ import type { EnemyKind } from '../entities/Enemy';
 import type { SpellId } from '../magic/spells';
 
 /** Every place the player can be. */
-export type MapId = 'village' | 'academy' | 'undercroft' | 'lunaris' | 'destiny';
+export type MapId =
+  | 'village' | 'academy' | 'undercroft' | 'lunaris' | 'destiny'
+  | 'crossroads' | 'eldra' | 'drake';
 
 export interface Point {
   x: number;
@@ -42,6 +44,8 @@ export interface NpcSpawn extends Conditional {
   /** objects such as chests do not turn to face you */
   static?: boolean;
   frame?: string;
+  /** shows another frame once a memory flag is set (an opened chest, a lit beacon...) */
+  frameIf?: { flag: string; frame: string };
   /** collision box, default is a person's feet */
   solid?: { w: number; h: number };
 }
@@ -64,6 +68,8 @@ export interface Exit {
   /** the way is closed until this memory flag is set */
   lockedUnless?: string;
   lockedText?: string;
+  /** the player must be at least this level */
+  minLevel?: number;
 }
 
 export interface WorldMap {

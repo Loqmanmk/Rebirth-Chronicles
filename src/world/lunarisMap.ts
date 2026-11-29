@@ -69,8 +69,9 @@ export function buildLunaris(): WorldMap {
     if (x === 27 || x === 28) continue;
     k.add({ key: 'fence_h', ...k.at(x, 36), solid: { w: 16, h: 5 } });
   }
-  k.add({ key: 'fence_h', ...k.at(27, 37), solid: { w: 16, h: 5 } });
-  k.add({ key: 'fence_h', ...k.at(28, 37), solid: { w: 16, h: 5 } });
+  // the gate itself opens once the guard lets you through
+  k.add({ key: 'fence_h', ...k.at(27, 37), solid: { w: 16, h: 5 }, hideIf: 'wildlandsOpen' });
+  k.add({ key: 'fence_h', ...k.at(28, 37), solid: { w: 16, h: 5 }, hideIf: 'wildlandsOpen' });
 
   // --- people
   const npcs: NpcSpawn[] = GUILDS.map((g, i) => ({
@@ -101,10 +102,21 @@ export function buildLunaris(): WorldMap {
     entries: {
       west: { x: 2 * TILE + 8, y: 23 * TILE + 4 },
       hall: { x: 28 * TILE, y: 13 * TILE },
+      south: { x: 28 * TILE, y: 36 * TILE },
     },
     exits: [
       { x: 0, y: 21 * TILE, w: 6, h: 4 * TILE, to: 'academy', entry: 'east' },
       { x: 28 * TILE - 12, y: 11 * TILE - 16, w: 24, h: 12, to: 'destiny', entry: 'door' },
+      {
+        x: 27 * TILE,
+        y: H * TILE - 8,
+        w: 2 * TILE,
+        h: 8,
+        to: 'crossroads',
+        entry: 'north',
+        lockedUnless: 'wildlandsOpen',
+        lockedText: 'The gate is closed.\nTalk to the guard.',
+      },
     ],
     faint: {
       map: 'lunaris',

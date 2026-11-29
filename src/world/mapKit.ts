@@ -47,13 +47,26 @@ export class MapKit {
 
   /** nothing random (trees, rocks) will be placed here */
   reserve(x0: number, y0: number, x1: number, y1: number): void {
+    // whole tiles only (callers may pass fractions)
+    x0 = Math.floor(x0);
+    y0 = Math.floor(y0);
+    x1 = Math.ceil(x1);
+    y1 = Math.ceil(y1);
     for (let y = Math.max(0, y0); y <= Math.min(this.height - 1, y1); y++)
       for (let x = Math.max(0, x0); x <= Math.min(this.width - 1, x1); x++) this.reserved[y][x] = true;
   }
 
+  /** natural ground where trees may grow (grass, forest floor, mountain rock) */
   isGrass(tx: number, ty: number): boolean {
     const t = this.ground[ty]?.[tx];
-    return t === Tile.GRASS || t === Tile.GRASS_TUFT || t === Tile.GRASS_FLOWER;
+    return (
+      t === Tile.GRASS ||
+      t === Tile.GRASS_TUFT ||
+      t === Tile.GRASS_FLOWER ||
+      t === Tile.FOREST ||
+      t === Tile.FOREST_FERN ||
+      t === Tile.ROCK
+    );
   }
 
   add(obj: MapObject): void {
@@ -71,11 +84,11 @@ export class MapKit {
     return true;
   }
 
-  tree(tx: number, ty: number): boolean {
+  tree(tx: number, ty: number, key = 'tree'): boolean {
     if (!this.clearForTree(tx, ty)) return false;
     const p = this.at(tx, ty);
     this.add({
-      key: 'tree',
+      key,
       x: p.x + Math.floor(this.rng() * 5) - 2,
       y: p.y - Math.floor(this.rng() * 4),
       solid: { w: 10, h: 6 },
@@ -85,22 +98,40 @@ export class MapKit {
   }
 
   /** a thick forest around the map, then a few trees, bushes and rocks inside */
-  scatterNature(treeChance: number, area?: { x0: number; y0: number; x1: number; y1: number }): void {
+  scatterNature(
+    treeChance: number,
+    area?: { x0: number; y0: number; x1: number; y1: number },
+    treeKey = 'tree',
+    extra: { key: string; chance: number; solid?: boolean }[] = [],
+  ): void {
     for (let ty = 0; ty < this.height; ty++) {
       for (let tx = 0; tx < this.width; tx++) {
         const border = tx < 3 || ty < 4 || tx >= this.width - 3 || ty >= this.height - 3;
         if (border && !area) {
-          if (tx % 2 === 0 && ty % 2 === 0) this.tree(tx, ty);
+          if (tx % 2 === 0 && ty % 2 === 0) this.tree(tx, ty, treeKey);
           continue;
         }
         if (area && (tx < area.x0 || tx > area.x1 || ty < area.y0 || ty > area.y1)) continue;
         if (border || !this.isGrass(tx, ty) || this.reserved[ty][tx]) continue;
         const r = this.rng();
         if (r < treeChance) {
-          this.tree(tx, ty);
-        } else if (r < treeChance + 0.012) {
+          this.tree(tx, ty, treeKey);
+          continue;
+        }
+        if (r < treeChance + 0.012) {
           this.add({ key: 'bush', ...this.at(tx, ty), solid: { w: 12, h: 5 } });
           this.reserved[ty][tx] = true;
+          continue;
+        }
+        // other decorations (mushrooms, boulders...)
+        let edge = treeChance + 0.012;
+        for (const e of extra) {
+          edge += e.chance;
+          if (r < edge) {
+            this.add({ key: e.key, ...this.at(tx, ty), solid: e.solid ? { w: 14, h: 5 } : undefined });
+            this.reserved[ty][tx] = true;
+            break;
+          }
         }
       }
     }
