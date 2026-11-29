@@ -123,12 +123,12 @@ export class TitleScene extends Phaser.Scene {
     this.cameras.main.fadeOut(500, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       if (load) {
-        this.scene.start('Village', { load: true });
+        this.scene.start('World', { load: true });
       } else {
         // a new life starts with the story of how the old one ended
         this.scene.start('Cutscene', {
           cards: INTRO_CARDS,
-          next: { key: 'Village', data: { load: false } },
+          next: { key: 'World', data: { load: false } },
         });
       }
     });

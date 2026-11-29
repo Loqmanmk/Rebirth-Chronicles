@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { Slime } from '../entities/Slime';
+import { Enemy } from '../entities/Enemy';
 
 const TIME_LIMIT = 40000; // ms
 
@@ -15,18 +15,19 @@ export class TargetPractice {
 
   constructor(
     private scene: Phaser.Scene,
-    private enemies: Slime[],
+    private enemies: Enemy[],
     private spots: { x: number; y: number }[],
     private onEnd: (won: boolean) => void,
+    private timeLimit = TIME_LIMIT,
   ) {}
 
   start(): void {
     if (this.active) return;
     this.active = true;
     this.hits = 0;
-    this.endsAt = this.scene.time.now + TIME_LIMIT;
+    this.endsAt = this.scene.time.now + this.timeLimit;
     for (const spot of this.spots) {
-      const target = new Slime(this.scene, spot.x, spot.y, 'dummy');
+      const target = new Enemy(this.scene, spot.x, spot.y, 'dummy');
       target.setScale(0);
       this.scene.tweens.add({ targets: target, scale: 1, duration: 250, ease: 'Back.easeOut' });
       this.enemies.push(target);

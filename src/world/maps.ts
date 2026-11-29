@@ -1,0 +1,18 @@
+import { buildAcademy } from './academyMap';
+import type { MapId, WorldMap } from './types';
+import { buildUndercroft } from './undercroftMap';
+import { buildVillage } from './villageMap';
+
+const BUILDERS: Record<MapId, () => WorldMap> = {
+  village: buildVillage,
+  academy: buildAcademy,
+  undercroft: buildUndercroft,
+};
+
+export function buildMap(id: MapId): WorldMap {
+  return (BUILDERS[id] ?? buildVillage)();
+}
+
+export function isMapId(id: unknown): id is MapId {
+  return typeof id === 'string' && id in BUILDERS;
+}

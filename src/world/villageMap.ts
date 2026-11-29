@@ -1,5 +1,6 @@
 import { TILE, Tile, makeRng } from '../art/textures';
 import type { SpellId } from '../magic/spells';
+import type { EnemySpawn, MapObject, WorldMap } from './types';
 
 /**
  * Willowbrook Village — the player's birthplace in the Lunaris Kingdom.
@@ -9,32 +10,11 @@ import type { SpellId } from '../magic/spells';
 export const MAP_W = 64;
 export const MAP_H = 44;
 
-export interface MapObject {
-  /** texture key */
-  key: string;
-  /** pixel position of the bottom-centre of the object */
-  x: number;
-  y: number;
-  /** collision box (pixels, relative to x / y = bottom-centre). Omit = walk-through. */
-  solid?: { w: number; h: number; offsetY?: number };
-}
-
-export interface VillageMap {
-  ground: number[][];
-  objects: MapObject[];
-  spawn: { x: number; y: number };
-  /** where wild slimes live */
-  slimeSpawns: { x: number; y: number }[];
-  /** pedestals where the player learns a spell */
-  shrines: { spell: SpellId; x: number; y: number }[];
-  /** villagers you can talk to (id matches the conversation id) */
-  npcs: { id: string; key: string; x: number; y: number }[];
-}
 
 const isGrass = (t: number) =>
   t === Tile.GRASS || t === Tile.GRASS_TUFT || t === Tile.GRASS_FLOWER;
 
-export function buildVillage(): VillageMap {
+export function buildVillage(): WorldMap {
   const rng = makeRng(2029);
   const objects: MapObject[] = [];
 
@@ -125,7 +105,7 @@ export function buildVillage(): VillageMap {
   reserve(28, 6, 33, 9);
 
   // --- villagers
-  const npcs: VillageMap['npcs'] = [];
+  const npcs: WorldMap['npcs'] = [];
   const npc = (key: string, tx: number, ty: number) => {
     npcs.push({ id: key.replace('npc_', ''), key, ...at(tx, ty) });
     reserve(tx - 1, ty - 1, tx + 1, ty + 1);
@@ -136,7 +116,7 @@ export function buildVillage(): VillageMap {
   npc('npc_villager', 41, 24);
 
   // --- element shrines: touch one to learn its spell
-  const shrines: VillageMap['shrines'] = [];
+  const shrines: WorldMap['shrines'] = [];
   const shrine = (spell: SpellId, tx: number, ty: number) => {
     shrines.push({ spell, ...at(tx, ty) });
     reserve(tx - 1, ty - 2, tx + 1, ty + 1);
@@ -194,13 +174,13 @@ export function buildVillage(): VillageMap {
   }
 
   // --- wild slimes live in the meadows south of the main road
-  const slimeSpawns: { x: number; y: number }[] = [];
+  const enemies: EnemySpawn[] = [];
   const slimeZone = (x0: number, y0: number, x1: number, y1: number, count: number) => {
     for (let tries = 0; tries < 200 && count > 0; tries++) {
       const tx = x0 + Math.floor(rng() * (x1 - x0 + 1));
       const ty = y0 + Math.floor(rng() * (y1 - y0 + 1));
       if (!isGrass(ground[ty][tx]) || reserved[ty][tx]) continue;
-      slimeSpawns.push({ x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 });
+      enemies.push({ kind: 'slime', x: tx * TILE + TILE / 2, y: ty * TILE + TILE / 2 });
       reserve(tx - 1, ty - 1, tx + 1, ty + 1);
       count--;
     }
@@ -208,5 +188,33 @@ export function buildVillage(): VillageMap {
   slimeZone(6, 27, 17, 38, 5); // south-west meadow
   slimeZone(48, 27, 58, 38, 4); // south-east meadow
 
-  return { ground, objects, spawn, slimeSpawns, shrines, npcs };
+  return {
+    id: 'village',
+    name: 'Willowbrook Village',
+    region: 'Lunaris Kingdom',
+    width: MAP_W,
+    height: MAP_H,
+    ground,
+    objects,
+    npcs,
+    enemies,
+    shrines,
+    entries: {
+      home: spawn,
+      east: { x: 61 * TILE, y: 23 * TILE + 4 },
+    },
+    exits: [
+      {
+        x: MAP_W * TILE - 6,
+        y: 21 * TILE,
+        w: 6,
+        h: 4 * TILE,
+        to: 'academy',
+        entry: 'west',
+        lockedUnless: 'chapter1Done',
+        lockedText: 'The road east is long.\nMother would never let you go alone.',
+      },
+    ],
+    faint: { map: 'village', entry: 'home', text: 'You fainted... Mother carried you home.' },
+  };
 }

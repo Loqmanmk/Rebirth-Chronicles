@@ -1,0 +1,679 @@
+import Phaser from 'phaser';
+import { TILE, Tile } from '../art/textures';
+import { Enemy, type EnemyKind } from '../entities/Enemy';
+import { Player } from '../entities/Player';
+import { SpellCaster, type HitOptions } from '../magic/SpellCaster';
+import { SPELL_BY_ID, type SpellDef, type SpellId } from '../magic/spells';
+import { STORY_HOOKS } from '../story/chapters';
+import { memory } from '../story/memory';
+import type { WorldApi } from '../story/world';
+import { readSave, writeSave, type PlayerSave } from '../systems/save';
+import { buildMap, isMapId } from '../world/maps';
+import type { Conditional, MapId, MapObject, NpcSpawn, WorldMap } from '../world/types';
+
+const ZOOM = 3;
+const SHRINE_XP = 10;
+const TALK_RANGE = 24;
+const AUTOSAVE_EVERY = 20000; // ms
+const FX_DEPTH = 8500; // above the dungeon darkness
+const LABEL_DEPTH = 9000;
+
+/** What the scene is started with. */
+export interface WorldData {
+  /** continue the saved game */
+  load?: boolean;
+  map?: MapId;
+  /** entry point name in the map */
+  entry?: string;
+  /** the player as they left the previous map */
+  carry?: PlayerSave;
+  /** message to show on arrival */
+  toast?: string;
+}
+
+interface Npc {
+  spawn: NpcSpawn;
+  sprite: Phaser.GameObjects.Image;
+  zone: Phaser.GameObjects.Zone;
+  /** hidden by story code (e.g. Cassius during the duel) */
+  forcedHidden: boolean;
+  visible: boolean;
+}
+
+interface Placed {
+  def: MapObject;
+  image: Phaser.GameObjects.Sprite;
+  zone: Phaser.GameObjects.Zone | null;
+}
+
+interface Shrine {
+  spell: SpellId;
+  x: number;
+  y: number;
+  icon: Phaser.GameObjects.Image;
+}
+
+/** true when the memory says this thing exists right now */
+function present(c: Conditional): boolean {
+  if (c.showIf && !memory.has(c.showIf)) return false;
+  if (c.hideIf && memory.has(c.hideIf)) return false;
+  return true;
+}
+
+/**
+ * The world: one map at a time (village, academy, undercroft...).
+ * Travelling to another map restarts this scene with the new map.
+ */
+export class WorldScene extends Phaser.Scene {
+  private mapId: MapId = 'village';
+  private map!: WorldMap;
+  private startData: WorldData = {};
+
+  private player!: Player;
+  private enemies: Enemy[] = [];
+  private npcs: Npc[] = [];
+  private placed: Placed[] = [];
+  private shrines: Shrine[] = [];
+  private ground!: Phaser.Tilemaps.TilemapLayer;
+  private solids!: Phaser.Physics.Arcade.StaticGroup;
+  private enemyShots!: Phaser.Physics.Arcade.Group;
+
+  private hitSparks!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private gooSparks!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private levelSparks!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private colorSparks!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private darkness: Phaser.GameObjects.Image | null = null;
+
+  private talkPrompt!: Phaser.GameObjects.Text;
+  private talkKey!: Phaser.Input.Keyboard.Key;
+  private nextTalkAt = 0;
+  private arrivedAt = 0;
+  private nextLockedMsgAt = 0;
+  private travelling = false;
+  /** things to do when the current conversation closes */
+  private afterDialogue: (() => void)[] = [];
+  private api!: WorldApi;
+
+  constructor() {
+    super('World');
+  }
+
+  init(data: WorldData): void {
+    this.startData = data ?? {};
+    this.travelling = false;
+    this.afterDialogue = [];
+    this.enemies = [];
+    this.npcs = [];
+    this.placed = [];
+    this.shrines = [];
+    this.darkness = null;
+  }
+
+  create(): void {
+    const data = this.startData;
+    const save = data.load ? readSave() : null;
+    const saved = save?.player;
+
+    this.mapId = data.map ?? (isMapId(saved?.map) ? saved.map : 'village');
+    this.map = buildMap(this.mapId);
+    const map = this.map;
+    const worldW = map.width * TILE;
+    const worldH = map.height * TILE;
+    this.cameras.main.setBackgroundColor(map.dark ? '#08060e' : '#120e18');
+
+    // --- ground
+    const tilemap = this.make.tilemap({ data: map.ground, tileWidth: TILE, tileHeight: TILE });
+    const tileset = tilemap.addTilesetImage('tiles', 'tiles', TILE, TILE, 0, 0)!;
+    this.ground = tilemap.createLayer(0, tileset, 0, 0)!;
+    this.ground.setDepth(-10);
+    this.ground.setCollision([Tile.WATER, Tile.WALL]);
+
+    // --- objects (trees, houses, torches...) with their collision boxes
+    this.solids = this.physics.add.staticGroup();
+    for (const def of map.objects) {
+      const image = this.add.sprite(def.x, def.y, def.key, def.frame).setOrigin(0.5, 1).setDepth(def.y);
+      if (def.anim) image.play({ key: def.anim, startFrame: Math.floor(Math.random() * 2) });
+      let zone: Phaser.GameObjects.Zone | null = null;
+      if (def.solid) {
+        const { w, h, offsetY = 0 } = def.solid;
+        zone = this.add.zone(def.x, def.y - h / 2 + offsetY, w, h);
+        this.physics.add.existing(zone, true);
+        this.solids.add(zone);
+      }
+      this.placed.push({ def, image, zone });
+    }
+
+    // --- people and things you can talk to
+    this.npcs = map.npcs.map((spawn) => {
+      const sprite = this.add
+        .image(spawn.x, spawn.y, spawn.key, spawn.frame ?? (spawn.static ? undefined : 'down0'))
+        .setOrigin(0.5, 1)
+        .setDepth(spawn.y);
+      const size = spawn.solid ?? { w: 10, h: 6 };
+      const zone = this.add.zone(spawn.x, spawn.y - size.h / 2, size.w, size.h);
+      this.physics.add.existing(zone, true);
+      this.solids.add(zone);
+      return { spawn, sprite, zone, forcedHidden: false, visible: true };
+    });
+    this.talkPrompt = this.add
+      .text(0, 0, 'E', {
+        fontFamily: 'Georgia, serif',
+        fontSize: '8px',
+        color: '#1a1420',
+        backgroundColor: '#ffd860',
+        padding: { x: 2, y: 0 },
+      })
+      .setOrigin(0.5, 1)
+      .setResolution(4)
+      .setDepth(LABEL_DEPTH)
+      .setVisible(false);
+    this.talkKey = this.input.keyboard!.addKey('E');
+
+    // --- player
+    this.physics.world.setBounds(0, 0, worldW, worldH);
+    const entry = map.entries[data.entry ?? ''] ?? Object.values(map.entries)[0];
+    this.player = new Player(this, entry.x, entry.y);
+    this.physics.add.collider(this.player, this.ground);
+    this.physics.add.collider(this.player, this.solids);
+    this.player.on('died', () => this.onPlayerDied());
+    if (data.carry) {
+      this.player.restore({ ...data.carry, x: entry.x, y: entry.y });
+    } else if (saved) {
+      this.player.restore(saved);
+    }
+    if (memory.has('chapter1Done')) this.player.growTo(6); // the time skip, if the game closed during it
+    if (memory.has('chapter2Done')) this.player.growTo(10);
+    this.time.addEvent({ delay: AUTOSAVE_EVERY, loop: true, callback: () => this.saveGame() });
+
+    // --- hit effects
+    const burst = (tint: number) =>
+      this.add
+        .particles(0, 0, 'spark', {
+          speed: { min: 25, max: 70 },
+          lifespan: 320,
+          scale: { start: 1, end: 0 },
+          tint,
+          emitting: false,
+        })
+        .setDepth(FX_DEPTH);
+    this.hitSparks = burst(0xffffff);
+    this.gooSparks = burst(0x4fc878);
+    this.levelSparks = burst(0xffe680);
+    this.colorSparks = burst(0xffffff);
+    this.player.on('levelup', (level: number, stageChanged: boolean) =>
+      this.onLevelUp(level, stageChanged),
+    );
+
+    // --- enemies and their attacks
+    this.enemyShots = this.physics.add.group();
+    this.physics.add.overlap(this.player, this.enemyShots, (_p, shot) => {
+      const orb = shot as Phaser.Physics.Arcade.Image;
+      if (!orb.active) return;
+      this.player.hurt(orb.getData('damage') as number, orb.x, orb.y);
+      this.popShot(orb);
+    });
+    this.physics.add.collider(this.enemyShots, this.solids, (shot) =>
+      this.popShot(shot as Phaser.Physics.Arcade.Image),
+    );
+    this.physics.add.collider(
+      this.enemyShots,
+      this.ground,
+      (shot) => this.popShot(shot as Phaser.Physics.Arcade.Image),
+      (_shot, tile) => (tile as Phaser.Tilemaps.Tile).index === Tile.WALL,
+    );
+
+    for (const spawn of map.enemies) {
+      if (present(spawn)) this.addEnemy(spawn.kind, spawn.x, spawn.y);
+    }
+    this.physics.add.collider(this.enemies, this.ground);
+    this.physics.add.collider(this.enemies, this.solids);
+    this.physics.add.collider(this.enemies, this.enemies);
+    this.physics.add.overlap(this.player, this.enemies, (_player, obj) => {
+      const enemy = obj as Enemy;
+      if (enemy.dangerous) this.player.hurt(enemy.damage, enemy.x, enemy.y);
+    });
+
+    // --- magic
+    const caster = new SpellCaster(this, this.player, this.enemies, this.solids, this.ground, (e, dmg, x, y, opts) =>
+      this.hitEnemy(e, dmg, x, y, opts),
+    );
+    this.player.on('cast', (spell: SpellDef) => caster.cast(spell));
+
+    this.shrines = map.shrines.map(({ spell, x, y }) => {
+      this.add.image(x, y, 'pedestal').setOrigin(0.5, 1).setDepth(y - 6);
+      const icon = this.add.image(x, y - 16, 'elements', spell).setDepth(y + 20);
+      if (this.player.known.has(spell)) icon.setVisible(false); // already learned
+      this.tweens.add({ targets: icon, y: icon.y - 3, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+      return { spell, x, y, icon };
+    });
+
+    // --- darkness (dungeons): you only see around you
+    if (map.dark) this.darkness = this.add.image(this.player.x, this.player.y, 'darkness').setDepth(8000);
+
+    // --- conversations run in the UI scene and tell us what happened
+    this.listenToGame();
+
+    // --- story
+    this.api = this.makeApi();
+    for (const hooks of STORY_HOOKS) hooks.create?.(this.api);
+    this.refresh();
+
+    // --- camera
+    const cam = this.cameras.main;
+    cam.setZoom(ZOOM);
+    cam.setBounds(0, 0, worldW, worldH);
+    cam.startFollow(this.player, true, 0.15, 0.15);
+    cam.fadeIn(700, 0, 0, 0);
+    this.arrivedAt = this.time.now;
+
+    this.scene.launch('UI', { location: map.name, region: map.region });
+    if (data.toast) {
+      const text = data.toast;
+      this.time.delayedCall(900, () => this.game.events.emit('toast', text));
+    }
+    // a new map is a good moment to save
+    if (!data.load) this.time.delayedCall(200, () => this.saveGame());
+  }
+
+  update(_time: number, delta: number): void {
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      if (!this.enemies[i].active) this.enemies.splice(i, 1);
+    }
+    this.player.update(delta);
+    for (const enemy of this.enemies) enemy.tick(delta, this.player);
+    this.resolveSwordHits();
+    this.checkShrines();
+    this.checkTalk();
+    this.checkExits();
+    for (const hooks of STORY_HOOKS) hooks.update?.(this.api, delta);
+    this.darkness?.setPosition(this.player.x, this.player.y);
+  }
+
+  // ------------------------------------------------------------ events
+
+  private listenToGame(): void {
+    const ev = this.game.events;
+    const onClose = () => {
+      this.player.busy = false;
+      this.nextTalkAt = this.time.now + 300;
+      this.refresh();
+      this.saveGame();
+      const todo = this.afterDialogue;
+      this.afterDialogue = [];
+      todo.forEach((fn) => fn());
+    };
+    const onStory = (name: string) => {
+      this.afterDialogue.push(() => {
+        for (const hooks of STORY_HOOKS) hooks.onEvent?.(this.api, name);
+      });
+    };
+    const onBusy = (busy: boolean) => {
+      this.player.busy = busy;
+      if (!busy) this.nextTalkAt = this.time.now + 300;
+    };
+    const onSaveRequest = () => this.saveGame();
+    const onXp = (amount: number) => this.giveXp(amount, this.player.x, this.player.y - 8);
+    const onHeal = () => {
+      this.player.heal(99);
+      this.levelSparks.explode(10, this.player.x, this.player.y);
+    };
+    ev.on('dialogue-close', onClose);
+    ev.on('story-xp', onXp);
+    ev.on('story-heal', onHeal);
+    ev.on('story-event', onStory);
+    ev.on('player-busy', onBusy);
+    ev.on('request-save', onSaveRequest);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      ev.off('dialogue-close', onClose);
+      ev.off('story-xp', onXp);
+      ev.off('story-heal', onHeal);
+      ev.off('story-event', onStory);
+      ev.off('player-busy', onBusy);
+      ev.off('request-save', onSaveRequest);
+    });
+  }
+
+  /** What chapters may do with the world. */
+  private makeApi(): WorldApi {
+    // eslint-disable-next-line @typescript-eslint/no-this-alias
+    const scene = this;
+    return {
+      scene: this,
+      get mapId() {
+        return scene.mapId;
+      },
+      get map() {
+        return scene.map;
+      },
+      get player() {
+        return scene.player;
+      },
+      get enemies() {
+        return scene.enemies;
+      },
+      addEnemy: (kind, x, y) => this.addEnemy(kind, x, y),
+      giveXp: (amount, x, y) => this.giveXp(amount, x ?? this.player.x, y ?? this.player.y - 8),
+      toast: (text) => this.game.events.emit('toast', text),
+      save: () => this.saveGame(),
+      refresh: () => this.refresh(),
+      npcAt: (id) => {
+        const npc = this.npcs.find((n) => n.spawn.id === id && n.visible);
+        return npc ? { x: npc.spawn.x, y: npc.spawn.y } : null;
+      },
+      setNpcHidden: (id, hidden) => {
+        for (const npc of this.npcs) if (npc.spawn.id === id) npc.forcedHidden = hidden;
+        this.refresh();
+      },
+      talkTo: (id) => {
+        if (!this.npcs.some((n) => n.spawn.id === id && n.visible)) return;
+        this.player.busy = true;
+        this.game.events.emit('dialogue-start', id);
+      },
+      cutscene: (cards, after) => this.playCutscene(cards, after),
+      fade: (during) => {
+        this.player.busy = true;
+        const cam = this.cameras.main;
+        cam.fadeOut(400, 0, 0, 0);
+        cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+          during();
+          cam.fadeIn(400, 0, 0, 0);
+          this.player.busy = false;
+        });
+      },
+      goTo: (map, entry) => this.goTo(map, entry),
+      burst: (x, y, color, count) => {
+        this.colorSparks.setParticleTint(color);
+        this.colorSparks.explode(count, x, y);
+      },
+    };
+  }
+
+  /** Show or hide people and things whose existence depends on the story. */
+  private refresh(): void {
+    for (const npc of this.npcs) {
+      const visible = present(npc.spawn) && !npc.forcedHidden;
+      npc.visible = visible;
+      npc.sprite.setVisible(visible);
+      (npc.zone.body as Phaser.Physics.Arcade.StaticBody).enable = visible;
+    }
+    for (const p of this.placed) {
+      const visible = present(p.def);
+      p.image.setVisible(visible);
+      if (p.zone) (p.zone.body as Phaser.Physics.Arcade.StaticBody).enable = visible;
+    }
+    // the chest is open once its key was taken
+    for (const npc of this.npcs) {
+      if (npc.spawn.id === 'chest') npc.sprite.setFrame(memory.has('runeKey') ? 'open' : 'closed');
+    }
+  }
+
+  // ------------------------------------------------------------ enemies
+
+  private addEnemy(kind: EnemyKind, x: number, y: number): Enemy {
+    const enemy = new Enemy(this, x, y, kind);
+    enemy.on('shoot', (sx: number, sy: number, angle: number, speed: number, damage: number, color: number) =>
+      this.enemyShoot(sx, sy, angle, speed, damage, color),
+    );
+    enemy.on('slam', (sx: number, sy: number, radius: number, delay: number, damage: number) =>
+      this.enemySlam(enemy, sx, sy, radius, delay, damage),
+    );
+    enemy.on('summon', (sx: number, sy: number, count: number) => {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * Math.PI * 2;
+        this.addEnemy('bat', sx + Math.cos(a) * 30, sy + Math.sin(a) * 24);
+      }
+      this.game.events.emit('toast', 'The golem roars! Bats pour out of the cracks.');
+    });
+    this.enemies.push(enemy);
+    return enemy;
+  }
+
+  private enemyShoot(x: number, y: number, angle: number, speed: number, damage: number, color: number): void {
+    const orb = this.enemyShots.create(x, y, 'orb') as Phaser.Physics.Arcade.Image;
+    orb.setTint(color).setDepth(FX_DEPTH).setData('damage', damage).setData('color', color);
+    (orb.body as Phaser.Physics.Arcade.Body).setCircle(3, 1, 1);
+    orb.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
+    this.time.delayedCall(2600, () => this.popShot(orb));
+  }
+
+  private popShot(orb: Phaser.Physics.Arcade.Image): void {
+    if (!orb.active) return;
+    this.colorSparks.setParticleTint(orb.getData('color') as number);
+    this.colorSparks.explode(6, orb.x, orb.y);
+    orb.destroy();
+  }
+
+  /** A red circle warns you, then the ground breaks under it. */
+  private enemySlam(enemy: Enemy, x: number, y: number, radius: number, delay: number, damage: number): void {
+    const warn = this.add.ellipse(x, y, radius * 2, radius * 1.5, 0xe0404a, 0.15).setDepth(FX_DEPTH - 1);
+    warn.setStrokeStyle(1, 0xe0404a, 0.9);
+    this.tweens.add({ targets: warn, fillAlpha: 0.45, duration: delay, ease: 'Quad.easeIn' });
+    this.time.delayedCall(delay, () => {
+      warn.destroy();
+      if (!enemy.alive) return;
+      this.cameras.main.shake(220, 0.006);
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * Math.PI * 2;
+        const spike = this.add
+          .image(x + Math.cos(a) * radius * 0.7, y + Math.sin(a) * radius * 0.55, 'spike')
+          .setOrigin(0.5, 1)
+          .setTint(0x9fe8ff)
+          .setDepth(FX_DEPTH)
+          .setScale(1, 0);
+        this.tweens.add({ targets: spike, scaleY: 1.4, duration: 90, hold: 220, yoyo: true, onComplete: () => spike.destroy() });
+      }
+      const dx = (this.player.x - x) / radius;
+      const dy = (this.player.y + 6 - y) / (radius * 0.75);
+      if (dx * dx + dy * dy <= 1) this.player.hurt(damage, x, y);
+    });
+  }
+
+  private hitEnemy(enemy: Enemy, damage: number, fromX: number, fromY: number, opts?: HitOptions): void {
+    const killed = enemy.takeHit(damage, fromX, fromY, opts);
+    this.hitSparks.explode(5, enemy.x, enemy.y);
+    if (!killed) return;
+
+    if (enemy.kind !== 'dummy') {
+      this.gooSparks.setParticleTint(enemy.kind === 'slime' || enemy.kind === 'king' ? 0x4fc878 : 0xc8c4d0);
+      this.gooSparks.explode(enemy.isBoss ? 40 : 12, enemy.x, enemy.y);
+      if (enemy.xp > 0) this.giveXp(enemy.xp, enemy.x, enemy.y);
+    }
+    for (const hooks of STORY_HOOKS) hooks.onEnemyKilled?.(this.api, enemy);
+  }
+
+  /** Damage every enemy touched by the current sword swing (once per swing). */
+  private resolveSwordHits(): void {
+    const hitbox = this.player.attackHitbox;
+    if (!hitbox) return;
+    for (const enemy of [...this.enemies]) {
+      if (!enemy.active || !enemy.alive || enemy.lastHitId === this.player.attackId) continue;
+      if (!Phaser.Geom.Rectangle.Overlaps(hitbox, enemy.getBounds())) continue;
+      enemy.lastHitId = this.player.attackId;
+      this.hitEnemy(enemy, this.player.stats.strength, this.player.x, this.player.y);
+    }
+  }
+
+  // ------------------------------------------------------------ the player
+
+  /** Show the E prompt near someone and start a conversation on E. */
+  private checkTalk(): void {
+    const p = this.player;
+    let near: Npc | null = null;
+    let best = TALK_RANGE;
+    for (const npc of this.npcs) {
+      if (!npc.visible) continue;
+      const d = Phaser.Math.Distance.Between(p.x, p.y + 6, npc.spawn.x, npc.spawn.y - 4);
+      if (d < best) {
+        best = d;
+        near = npc;
+      }
+    }
+
+    const pressed = Phaser.Input.Keyboard.JustDown(this.talkKey);
+    const canTalk = near !== null && !p.busy && !p.dead && !this.travelling && this.time.now >= this.nextTalkAt;
+    this.talkPrompt.setVisible(canTalk);
+    if (!near || !canTalk) return;
+    this.talkPrompt.setPosition(near.spawn.x, near.spawn.y - near.sprite.height - 2);
+    if (!pressed) return;
+
+    // people turn to look at you
+    if (!near.spawn.static) {
+      const dx = p.x - near.spawn.x;
+      const dy = p.y + 6 - near.spawn.y;
+      if (Math.abs(dx) > Math.abs(dy)) near.sprite.setFrame('side0').setFlipX(dx < 0);
+      else near.sprite.setFrame(dy < 0 ? 'up0' : 'down0').setFlipX(false);
+    }
+
+    p.busy = true;
+    this.game.events.emit('dialogue-start', near.spawn.id);
+  }
+
+  /** Walking onto a shrine teaches its spell. */
+  private checkShrines(): void {
+    for (const shrine of this.shrines) {
+      if (this.player.known.has(shrine.spell)) continue;
+      const d = Phaser.Math.Distance.Between(this.player.x, this.player.y + 6, shrine.x, shrine.y - 4);
+      if (d > 11) continue;
+
+      this.player.learn(shrine.spell);
+      const spell = SPELL_BY_ID[shrine.spell];
+      this.tweens.killTweensOf(shrine.icon);
+      this.tweens.add({
+        targets: shrine.icon,
+        y: shrine.icon.y - 14,
+        alpha: 0,
+        scale: 2,
+        duration: 600,
+        onComplete: () => shrine.icon.destroy(),
+      });
+      this.hitSparks.explode(14, shrine.x, shrine.y - 12);
+      this.giveXp(SHRINE_XP, shrine.x, shrine.y - 20);
+      this.saveGame();
+      this.game.events.emit('toast', `You learned ${spell.name}!  (${spell.element} magic)\n${spell.description}`);
+    }
+  }
+
+  /** Walking into an exit takes you to another map (if the way is open). */
+  private checkExits(): void {
+    const p = this.player;
+    if (this.travelling || p.busy || p.dead || this.time.now - this.arrivedAt < 600) return;
+    const fx = p.x;
+    const fy = p.y + 6;
+    for (const exit of this.map.exits) {
+      if (fx < exit.x || fx > exit.x + exit.w || fy < exit.y || fy > exit.y + exit.h) continue;
+
+      if (exit.lockedUnless && !memory.has(exit.lockedUnless)) {
+        if (this.time.now >= this.nextLockedMsgAt) {
+          this.nextLockedMsgAt = this.time.now + 2500;
+          this.game.events.emit('toast', exit.lockedText ?? 'The way is closed.');
+        }
+        // step back out of the exit
+        const cx = exit.x + exit.w / 2;
+        const cy = exit.y + exit.h / 2;
+        const tall = exit.h > exit.w;
+        const nx = tall ? p.x + Math.sign(p.x - cx || -1) * 3 : p.x;
+        const ny = tall ? p.y : p.y + Math.sign(fy - cy || 1) * 3;
+        p.setPosition(nx, ny);
+        (p.body as Phaser.Physics.Arcade.Body).reset(nx, ny);
+        return;
+      }
+      this.goTo(exit.to, exit.entry);
+      return;
+    }
+  }
+
+  /** Travel to another map. */
+  private goTo(map: MapId, entry: string, toast?: string): void {
+    if (this.travelling) return;
+    this.travelling = true;
+    this.player.busy = true;
+    this.player.setVelocity(0, 0);
+    const cam = this.cameras.main;
+    cam.fadeOut(500, 0, 0, 0);
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      const carry = this.player.toSave();
+      this.scene.restart({ map, entry, carry, toast } satisfies WorldData);
+    });
+  }
+
+  private playCutscene(cards: string[], after?: () => void): void {
+    this.player.busy = true;
+    const cam = this.cameras.main;
+    cam.fadeOut(900, 0, 0, 0);
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      this.events.once(Phaser.Scenes.Events.RESUME, () => {
+        this.player.busy = false;
+        cam.fadeIn(900, 0, 0, 0);
+        after?.();
+      });
+      this.scene.sleep('UI');
+      this.scene.launch('Cutscene', { cards });
+      this.scene.pause();
+    });
+  }
+
+  /** Give XP to the player and show a small floating number. */
+  private giveXp(amount: number, x: number, y: number): void {
+    const label = this.add
+      .text(x, y - 8, '+' + amount + ' XP', {
+        fontFamily: 'Georgia, serif',
+        fontSize: '8px',
+        color: '#ffe680',
+        stroke: '#1a1420',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5)
+      .setResolution(4)
+      .setDepth(LABEL_DEPTH);
+    this.tweens.add({ targets: label, y: label.y - 14, alpha: 0, duration: 900, onComplete: () => label.destroy() });
+    this.player.gainXp(amount);
+  }
+
+  private onLevelUp(level: number, stageChanged: boolean): void {
+    const p = this.player;
+    this.levelSparks.explode(24, p.x, p.y);
+    this.cameras.main.flash(250, 255, 240, 180);
+    const lines = ['Level ' + level + '!   You are now ' + this.registry.get('age') + ' years old.'];
+    if (stageChanged) lines.push('A new stage of life begins: ' + p.stage + '.');
+    this.game.events.emit('toast', lines.join('\n'));
+    this.saveGame();
+  }
+
+  /** Write the game to the browser. Happens by itself: after talking, levelling, travelling... */
+  private saveGame(): void {
+    if (!this.player || this.player.dead || this.travelling) return;
+    if (writeSave({ ...this.player.toSave(), map: this.mapId }, memory.toJSON())) {
+      this.game.events.emit('saved');
+    }
+  }
+
+  /** Fainting is not the end: you wake up somewhere safe with full health. */
+  private onPlayerDied(): void {
+    memory.counters.fainted++;
+    let text = this.map.faint.text;
+    for (const hooks of STORY_HOOKS) {
+      const custom = hooks.onFainted?.(this.api);
+      if (custom) text = custom;
+    }
+    const faint = this.map.faint;
+    const cam = this.cameras.main;
+    cam.fadeOut(900, 0, 0, 0);
+    cam.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+      if (faint.map !== this.mapId) {
+        // wake up on another map
+        this.player.revive(0, 0);
+        this.travelling = true;
+        this.scene.restart({ map: faint.map, entry: faint.entry, carry: this.player.toSave(), toast: text } satisfies WorldData);
+        return;
+      }
+      const spot = this.map.entries[faint.entry];
+      this.player.revive(spot.x, spot.y);
+      for (const enemy of this.enemies) if (enemy.active && enemy.alive) enemy.respawn();
+      for (const shot of this.enemyShots.getChildren()) this.popShot(shot as Phaser.Physics.Arcade.Image);
+      this.refresh();
+      cam.fadeIn(900, 0, 0, 0);
+      this.game.events.emit('toast', text);
+      this.saveGame();
+    });
+  }
+}

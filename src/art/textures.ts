@@ -16,11 +16,15 @@ export const Tile = {
   PATH: 3,
   WATER: 4,
   SOIL: 5,
+  COBBLE: 6,
+  STONE_FLOOR: 7,
+  WALL: 8,
+  SAND: 9,
 } as const;
 
-const TILE_COUNT = 6;
+const TILE_COUNT = 10;
 
-type Ctx = CanvasRenderingContext2D;
+export type Ctx = CanvasRenderingContext2D;
 
 /** Small seeded random generator so the art looks the same every run. */
 export function makeRng(seed: number): () => number {
@@ -34,13 +38,13 @@ export function makeRng(seed: number): () => number {
   };
 }
 
-function rect(ctx: Ctx, x: number, y: number, w: number, h: number, color: string): void {
+export function rect(ctx: Ctx, x: number, y: number, w: number, h: number, color: string): void {
   ctx.fillStyle = color;
   ctx.fillRect(x, y, w, h);
 }
 
 /** Pixel-perfect filled ellipse (no anti-aliasing). */
-function disc(ctx: Ctx, cx: number, cy: number, rx: number, ry: number, color: string): void {
+export function disc(ctx: Ctx, cx: number, cy: number, rx: number, ry: number, color: string): void {
   ctx.fillStyle = color;
   for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry); y++) {
     for (let x = Math.floor(cx - rx); x <= Math.ceil(cx + rx); x++) {
@@ -51,7 +55,7 @@ function disc(ctx: Ctx, cx: number, cy: number, rx: number, ry: number, color: s
   }
 }
 
-function speckle(ctx: Ctx, rng: () => number, ox: number, colors: string[], count: number): void {
+export function speckle(ctx: Ctx, rng: () => number, ox: number, colors: string[], count: number): void {
   for (let i = 0; i < count; i++) {
     const x = ox + Math.floor(rng() * TILE);
     const y = Math.floor(rng() * TILE);
@@ -111,6 +115,38 @@ function makeTiles(scene: Phaser.Scene): void {
     rect(ctx, ox + x - 1, y, 3, 1, '#6cc050');
   }
 
+  // academy paving stones
+  ox = Tile.COBBLE * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#a8a4a0');
+  for (const [x, y, w, h] of [[0, 0, 8, 5], [8, 0, 8, 5], [0, 6, 5, 4], [6, 6, 10, 4], [0, 11, 9, 5], [10, 11, 6, 5]]) {
+    rect(ctx, ox + x, y, w - 1, h - 1, '#bcb8b2');
+    rect(ctx, ox + x, y, w - 1, 1, '#cdc9c3');
+  }
+
+  // dungeon floor
+  ox = Tile.STONE_FLOOR * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#4a4658');
+  rect(ctx, ox, 0, TILE, 1, '#3c3948');
+  rect(ctx, ox, 0, 1, TILE, '#3c3948');
+  rect(ctx, ox + 8, 8, 8, 1, '#3c3948');
+  rect(ctx, ox + 8, 8, 1, 8, '#3c3948');
+  speckle(ctx, rng, ox, ['#55516a', '#423f52'], 14);
+
+  // dungeon wall (solid)
+  ox = Tile.WALL * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#2a2734');
+  for (let y = 0; y < TILE; y += 4) {
+    const shift = (y / 4) % 2 === 0 ? 0 : 4;
+    rect(ctx, ox, y, TILE, 1, '#1d1b25');
+    for (let x = shift; x < TILE; x += 8) rect(ctx, ox + x, y, 1, 4, '#1d1b25');
+    rect(ctx, ox + shift + 2, y + 1, 3, 1, '#35323f');
+  }
+
+  // training-yard sand
+  ox = Tile.SAND * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#dcc48e');
+  speckle(ctx, rng, ox, ['#cfb67e', '#e8d4a2', '#c8ad74'], 24);
+
   tex.refresh();
 }
 
@@ -149,7 +185,7 @@ function makeRock(scene: Phaser.Scene): void {
   tex.refresh();
 }
 
-function makeHouse(scene: Phaser.Scene, key: string, roof: string, roofDark: string): void {
+export function makeHouse(scene: Phaser.Scene, key: string, roof: string, roofDark: string): void {
   const tex = scene.textures.createCanvas(key, 64, 64)!;
   const ctx = tex.getContext();
 

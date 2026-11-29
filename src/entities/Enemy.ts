@@ -1,0 +1,450 @@
+import Phaser from 'phaser';
+import type { Player } from './Player';
+
+/**
+ * Every enemy of the game uses this class. What changes is its config below.
+ *
+ * Chapter 1: slime, king (King Slime boss), dummy (straw target)
+ * Chapter 2: bat, wisp (shoots fire), sentinel (stone guard), golem (Undercroft boss),
+ *            duelist (Cassius, during the duel)
+ *
+ * Enemies that attack from afar do not create the attack themselves: they emit
+ *   'shoot'  (x, y, angle, speed, damage, color)
+ *   'slam'   (x, y, radius, delay, damage)
+ *   'summon' (x, y, count)
+ * and the world scene makes it happen.
+ */
+export type EnemyKind = 'slime' | 'king' | 'dummy' | 'bat' | 'wisp' | 'sentinel' | 'golem' | 'duelist';
+
+type Behavior = 'chase' | 'flutter' | 'ranged' | 'boss' | 'duelist' | 'none';
+
+interface EnemyConfig {
+  name: string;
+  texture: string;
+  frame?: string;
+  /** looping animation (slime bounce, bat wings...) */
+  anim?: string;
+  /** walks with a character's walk animations (texture key) */
+  walker?: boolean;
+  behavior: Behavior;
+  hp: number;
+  scale: number;
+  body: { w: number; h: number; ox: number; oy: number };
+  wanderSpeed: number;
+  chaseSpeed: number;
+  /** moves in little hops (slimes) */
+  hops?: boolean;
+  /** starts chasing when the player is this close (pixels) */
+  sight: number;
+  /** gives up when the player is this far from the enemy's home */
+  leash: number;
+  /** hearts lost when it touches the player */
+  damage: number;
+  xp: number;
+  /** comes back after this many ms (0 = never) */
+  respawnTime: number;
+  /** how far hits push it (1 = normal, 0 = not at all) */
+  weight: number;
+  tint?: number;
+  death: 'squish' | 'fade';
+  /** ranged attack */
+  shot?: { every: number; speed: number; damage: number; color: number; keepAway: number };
+  /** boss ground slam */
+  slam?: { every: number; radius: number; delay: number; damage: number };
+}
+
+const CONFIG: Record<EnemyKind, EnemyConfig> = {
+  slime: {
+    name: 'Slime', texture: 'slime', frame: 'a', anim: 'slime-idle', behavior: 'chase', hops: true,
+    hp: 3, scale: 1, body: { w: 12, h: 8, ox: 2, oy: 4 },
+    wanderSpeed: 16, chaseSpeed: 36, sight: 75, leash: 130,
+    damage: 1, xp: 5, respawnTime: 25000, weight: 1, death: 'squish',
+  },
+  king: {
+    name: 'King Slime', texture: 'slime', frame: 'a', anim: 'slime-idle', behavior: 'chase', hops: true,
+    hp: 24, scale: 2.6, body: { w: 12, h: 8, ox: 2, oy: 4 },
+    wanderSpeed: 12, chaseSpeed: 46, sight: 120, leash: 220,
+    damage: 2, xp: 60, respawnTime: 0, weight: 0.35, tint: 0xffe060, death: 'squish',
+  },
+  dummy: {
+    name: 'Target', texture: 'target', behavior: 'none',
+    hp: 1, scale: 1, body: { w: 10, h: 12, ox: 3, oy: 2 },
+    wanderSpeed: 0, chaseSpeed: 0, sight: 0, leash: 0,
+    damage: 0, xp: 0, respawnTime: 0, weight: 0, death: 'squish',
+  },
+  bat: {
+    name: 'Cave Bat', texture: 'bat', frame: 'a', anim: 'bat-fly', behavior: 'flutter',
+    hp: 2, scale: 1, body: { w: 10, h: 6, ox: 3, oy: 3 },
+    wanderSpeed: 22, chaseSpeed: 58, sight: 90, leash: 160,
+    damage: 1, xp: 7, respawnTime: 0, weight: 1.3, death: 'fade',
+  },
+  wisp: {
+    name: 'Ember Wisp', texture: 'wisp', frame: 'a', anim: 'wisp-float', behavior: 'ranged',
+    hp: 4, scale: 1, body: { w: 8, h: 8, ox: 3, oy: 6 },
+    wanderSpeed: 14, chaseSpeed: 34, sight: 120, leash: 170,
+    damage: 1, xp: 10, respawnTime: 0, weight: 1, death: 'fade',
+    shot: { every: 2800, speed: 70, damage: 1, color: 0xff7a30, keepAway: 64 },
+  },
+  sentinel: {
+    name: 'Stone Sentinel', texture: 'sentinel', behavior: 'chase',
+    hp: 9, scale: 1, body: { w: 10, h: 6, ox: 3, oy: 13 },
+    wanderSpeed: 0, chaseSpeed: 24, sight: 70, leash: 120,
+    damage: 2, xp: 15, respawnTime: 0, weight: 0.4, death: 'fade',
+  },
+  golem: {
+    name: 'Crystal Golem', texture: 'golem', behavior: 'boss',
+    hp: 50, scale: 1.5, body: { w: 20, h: 8, ox: 6, oy: 22 },
+    wanderSpeed: 0, chaseSpeed: 22, sight: 150, leash: 400,
+    damage: 2, xp: 150, respawnTime: 0, weight: 0.12, death: 'fade',
+    slam: { every: 3800, radius: 44, delay: 850, damage: 2 },
+  },
+  duelist: {
+    name: 'Cassius', texture: 'npc_cassius', frame: 'down0', walker: true, behavior: 'duelist',
+    hp: 14, scale: 1, body: { w: 8, h: 5, ox: 4, oy: 13 },
+    wanderSpeed: 0, chaseSpeed: 42, sight: 400, leash: 400,
+    damage: 1, xp: 0, respawnTime: 0, weight: 0.7, death: 'fade',
+    shot: { every: 2600, speed: 95, damage: 1, color: 0x4aa8ff, keepAway: 0 },
+  },
+};
+
+const STUN_TIME = 220;
+const KNOCKBACK_SPEED = 130;
+
+export class Enemy extends Phaser.Physics.Arcade.Sprite {
+  readonly kind: EnemyKind;
+  readonly displayName: string;
+  readonly damage: number;
+  readonly xp: number;
+  readonly maxHp: number;
+  hp: number;
+  /** id of the last player swing that hit this enemy */
+  lastHitId = -1;
+
+  private cfg: EnemyConfig;
+  private dead = false;
+  private home: Phaser.Math.Vector2;
+  private wanderTimer = 0;
+  private wanderDir = new Phaser.Math.Vector2();
+  private stunUntil = 0;
+  private slowUntil = 0;
+  private actionUntil = 0;
+  private nextShotAt = 0;
+  private nextSlamAt = 0;
+  private enraged = false;
+  private wobble = Math.random() * 1000;
+  private barBack: Phaser.GameObjects.Rectangle;
+  private barFill: Phaser.GameObjects.Rectangle;
+  private barW: number;
+
+  constructor(scene: Phaser.Scene, x: number, y: number, kind: EnemyKind = 'slime') {
+    const cfg = CONFIG[kind];
+    super(scene, x, y, cfg.texture, cfg.frame);
+    this.kind = kind;
+    this.cfg = cfg;
+    this.displayName = cfg.name;
+    this.hp = cfg.hp;
+    this.maxHp = cfg.hp;
+    this.damage = cfg.damage;
+    this.xp = cfg.xp;
+    this.home = new Phaser.Math.Vector2(x, y);
+
+    scene.add.existing(this);
+    scene.physics.add.existing(this);
+    this.setScale(cfg.scale);
+
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    body.setSize(cfg.body.w, cfg.body.h).setOffset(cfg.body.ox, cfg.body.oy);
+    if (cfg.behavior === 'none') body.setImmovable(true);
+    else body.setCollideWorldBounds(true);
+    if (cfg.anim) this.play({ key: cfg.anim, startFrame: Math.random() < 0.5 ? 0 : 1 });
+    this.refreshTint();
+
+    // the first attacks come a little later, so you are not hit the moment you arrive
+    const now = scene.time.now;
+    this.nextShotAt = now + 1200 + Math.random() * 1200;
+    this.nextSlamAt = now + 2500;
+
+    this.barW = kind === 'king' || kind === 'golem' ? 30 : 12;
+    this.barBack = scene.add.rectangle(x, y, this.barW + 2, 3, 0x1a1420).setVisible(false);
+    this.barFill = scene.add
+      .rectangle(x, y, this.barW, 1, 0xe0404a)
+      .setOrigin(0, 0.5)
+      .setVisible(false);
+    this.setDepth(y + 6);
+  }
+
+  get alive(): boolean {
+    return !this.dead;
+  }
+
+  get isBoss(): boolean {
+    return this.kind === 'king' || this.kind === 'golem';
+  }
+
+  /** True when touching this enemy should hurt the player. */
+  get dangerous(): boolean {
+    return this.alive && this.damage > 0 && this.scene.time.now >= this.stunUntil;
+  }
+
+  tick(delta: number, player: Player): void {
+    if (!this.alive || this.cfg.behavior === 'none') return;
+    const now = this.scene.time.now;
+
+    this.setDepth(this.y + 6);
+    this.updateBar();
+
+    if (this.slowUntil !== 0 && now >= this.slowUntil) {
+      this.slowUntil = 0;
+      this.refreshTint();
+    }
+    if (now < this.stunUntil) return; // flying back after a hit
+    if (now < this.actionUntil) {
+      this.setVelocity(0, 0); // busy with an attack
+      return;
+    }
+
+    const slow = now < this.slowUntil ? 0.4 : 1;
+    const dist = Phaser.Math.Distance.Between(this.x, this.y, player.x, player.y);
+    const playerFromHome = Phaser.Math.Distance.Between(this.home.x, this.home.y, player.x, player.y);
+    const sees =
+      !player.dead && !player.busy && dist < this.cfg.sight && playerFromHome < this.cfg.leash;
+
+    if (!sees) {
+      this.wander(delta, slow);
+    } else {
+      switch (this.cfg.behavior) {
+        case 'chase':
+          this.chase(player, slow);
+          break;
+        case 'flutter':
+          this.flutter(player, slow);
+          break;
+        case 'ranged':
+          this.ranged(player, dist, slow);
+          break;
+        case 'boss':
+          this.boss(player, dist, slow);
+          break;
+        case 'duelist':
+          this.duel(player, dist, slow);
+          break;
+      }
+    }
+    if (this.cfg.walker) this.animateWalk();
+  }
+
+  // ------------------------------------------------------ behaviors
+
+  private chase(player: Player, slow: number): void {
+    const now = this.scene.time.now;
+    const hop = this.cfg.hops ? 0.35 + 0.65 * Math.abs(Math.sin(now / 170)) : 1;
+    this.scene.physics.moveToObject(this, player, this.cfg.chaseSpeed * hop * slow);
+  }
+
+  /** bats: fly at you in a wobbly line */
+  private flutter(player: Player, slow: number): void {
+    const dir = new Phaser.Math.Vector2(player.x - this.x, player.y - this.y).normalize();
+    const side = Math.sin((this.scene.time.now + this.wobble) / 140) * 0.9;
+    dir.add(new Phaser.Math.Vector2(-dir.y * side, dir.x * side)).normalize();
+    dir.scale(this.cfg.chaseSpeed * slow);
+    this.setVelocity(dir.x, dir.y);
+  }
+
+  /** wisps: keep their distance and shoot */
+  private ranged(player: Player, dist: number, slow: number): void {
+    const shot = this.cfg.shot!;
+    const dir = new Phaser.Math.Vector2(player.x - this.x, player.y - this.y).normalize();
+    let move: Phaser.Math.Vector2;
+    if (dist < shot.keepAway - 12) move = dir.clone().negate();
+    else if (dist > shot.keepAway + 28) move = dir.clone();
+    else {
+      const side = Math.sin((this.scene.time.now + this.wobble) / 900) > 0 ? 1 : -1;
+      move = new Phaser.Math.Vector2(-dir.y * side, dir.x * side).scale(0.6);
+    }
+    move.scale(this.cfg.chaseSpeed * slow);
+    this.setVelocity(move.x, move.y);
+    this.tryShoot(player);
+  }
+
+  /** the golem: walks at you, slams the ground, calls bats when hurt */
+  private boss(player: Player, dist: number, slow: number): void {
+    const now = this.scene.time.now;
+    const slam = this.cfg.slam!;
+    if (now >= this.nextSlamAt && dist < 110) {
+      this.setVelocity(0, 0);
+      this.actionUntil = now + slam.delay + 350;
+      this.nextSlamAt = now + slam.every * (this.enraged ? 0.7 : 1);
+      this.emit('slam', this.x, this.y + this.displayHeight / 2 - 6, slam.radius, slam.delay, slam.damage);
+      return;
+    }
+    const speed = this.cfg.chaseSpeed * (this.enraged ? 1.5 : 1) * slow;
+    this.scene.physics.moveToObject(this, player, speed);
+  }
+
+  /** Cassius: runs at you with his sword and throws water bolts */
+  private duel(player: Player, dist: number, slow: number): void {
+    this.scene.physics.moveToObject(this, player, this.cfg.chaseSpeed * slow);
+    if (dist > 45) this.tryShoot(player);
+  }
+
+  private tryShoot(player: Player): void {
+    const now = this.scene.time.now;
+    const shot = this.cfg.shot;
+    if (!shot || now < this.nextShotAt) return;
+    this.nextShotAt = now + shot.every + Math.random() * 500;
+    const angle = Phaser.Math.Angle.Between(this.x, this.y, player.x, player.y + 2);
+    this.emit('shoot', this.x, this.y, angle, shot.speed, shot.damage, shot.color);
+  }
+
+  private wander(delta: number, slow: number): void {
+    if (this.cfg.wanderSpeed === 0) {
+      // guards stand still and go back to their post
+      const fromHome = Phaser.Math.Distance.Between(this.x, this.y, this.home.x, this.home.y);
+      if (fromHome > 6) this.scene.physics.moveTo(this, this.home.x, this.home.y, 20);
+      else this.setVelocity(0, 0);
+      return;
+    }
+    this.wanderTimer -= delta;
+    if (this.wanderTimer <= 0) {
+      this.wanderTimer = Phaser.Math.Between(800, 2200);
+      const fromHome = Phaser.Math.Distance.Between(this.x, this.y, this.home.x, this.home.y);
+      if (fromHome > 40) {
+        this.wanderDir.set(this.home.x - this.x, this.home.y - this.y).normalize();
+      } else if (Math.random() < 0.4) {
+        this.wanderDir.set(0, 0);
+      } else {
+        this.wanderDir.setToPolar(Math.random() * Math.PI * 2, 1);
+      }
+    }
+    const speed = this.cfg.wanderSpeed * slow;
+    this.setVelocity(this.wanderDir.x * speed, this.wanderDir.y * speed);
+  }
+
+  private animateWalk(): void {
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    const vx = body.velocity.x;
+    const vy = body.velocity.y;
+    const key = this.cfg.texture;
+    if (Math.abs(vx) < 2 && Math.abs(vy) < 2) {
+      this.anims.play(`${key}-idle-down`, true);
+      return;
+    }
+    const dir = Math.abs(vx) > Math.abs(vy) ? 'side' : vy < 0 ? 'up' : 'down';
+    this.setFlipX(dir === 'side' && vx < 0);
+    this.anims.play(`${key}-walk-${dir}`, true);
+  }
+
+  // --------------------------------------------------------- damage
+
+  /** Move slowly for a while (water magic). */
+  slow(duration: number): void {
+    if (!this.alive || this.cfg.behavior === 'none') return;
+    this.slowUntil = this.scene.time.now + duration;
+    this.refreshTint();
+  }
+
+  private refreshTint(): void {
+    if (this.alive && this.scene.time.now < this.slowUntil) this.setTint(0x80b8ff);
+    else if (this.enraged) this.setTint(0xff9090);
+    else if (this.cfg.tint !== undefined) this.setTint(this.cfg.tint);
+    else this.clearTint();
+  }
+
+  /** Returns true if this hit killed the enemy. */
+  takeHit(
+    damage: number,
+    fromX: number,
+    fromY: number,
+    opts: { knockback?: number; stun?: number } = {},
+  ): boolean {
+    if (!this.alive) return false;
+    this.hp -= damage;
+
+    if (this.cfg.weight > 0) {
+      const push = new Phaser.Math.Vector2(this.x - fromX, this.y - fromY);
+      if (push.lengthSq() === 0) push.set(0, -1);
+      push.normalize().scale((opts.knockback ?? KNOCKBACK_SPEED) * this.cfg.weight);
+      this.setVelocity(push.x, push.y);
+      this.stunUntil = this.scene.time.now + (opts.stun ?? STUN_TIME) * Math.min(1, this.cfg.weight);
+    }
+
+    this.setTintFill(0xffffff);
+    this.scene.time.delayedCall(90, () => {
+      if (this.active) this.refreshTint();
+    });
+
+    // the golem gets angry at half health and calls for help
+    if (this.cfg.behavior === 'boss' && !this.enraged && this.hp > 0 && this.hp <= this.maxHp / 2) {
+      this.enraged = true;
+      this.emit('summon', this.x, this.y, 3);
+    }
+
+    if (this.hp > 0) return false;
+    this.die();
+    return true;
+  }
+
+  private die(): void {
+    this.dead = true;
+    this.setVelocity(0, 0);
+    this.anims.stop();
+    (this.body as Phaser.Physics.Arcade.Body).enable = false;
+    this.barBack.setVisible(false);
+    this.barFill.setVisible(false);
+    const squish = this.cfg.death === 'squish';
+    this.scene.tweens.add({
+      targets: this,
+      alpha: 0,
+      scaleX: this.cfg.scale * (squish ? 1.5 : 1),
+      scaleY: this.cfg.scale * (squish ? 0.3 : 1),
+      y: squish ? this.y : this.y - 4,
+      duration: squish ? 260 : 500,
+      onComplete: () => this.setVisible(false),
+    });
+    if (this.cfg.respawnTime > 0) {
+      this.scene.time.delayedCall(this.cfg.respawnTime, () => {
+        if (this.active) this.respawn();
+      });
+    }
+  }
+
+  /** Come back to life at home with full health (also used when the player faints). */
+  respawn(): void {
+    this.dead = false;
+    this.hp = this.cfg.hp;
+    this.enraged = false;
+    this.lastHitId = -1;
+    this.stunUntil = 0;
+    this.slowUntil = 0;
+    this.actionUntil = 0;
+    this.wanderTimer = 0;
+    this.scene.tweens.killTweensOf(this);
+    this.refreshTint();
+    this.setPosition(this.home.x, this.home.y);
+    this.setVisible(true).setAlpha(1).setScale(this.cfg.scale);
+    if (this.cfg.anim) this.play(this.cfg.anim);
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    body.enable = true;
+    body.reset(this.home.x, this.home.y);
+    this.updateBar();
+  }
+
+  /** Take this enemy out of the game for good. */
+  remove(): void {
+    this.scene.tweens.killTweensOf(this);
+    this.barBack.destroy();
+    this.barFill.destroy();
+    this.destroy();
+  }
+
+  private updateBar(): void {
+    const show = this.alive && this.hp < this.cfg.hp;
+    this.barBack.setVisible(show);
+    this.barFill.setVisible(show);
+    if (!show) return;
+    const top = this.y - this.displayHeight / 2 - 3;
+    this.barBack.setPosition(this.x, top).setDepth(this.depth + 1);
+    this.barFill.setPosition(this.x - this.barW / 2, top).setDepth(this.depth + 2);
+    this.barFill.width = this.barW * (this.hp / this.cfg.hp);
+  }
+}

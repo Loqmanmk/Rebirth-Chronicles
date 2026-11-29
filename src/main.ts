@@ -3,7 +3,7 @@ import { BootScene } from './scenes/BootScene';
 import { CutsceneScene } from './scenes/CutsceneScene';
 import { TitleScene } from './scenes/TitleScene';
 import { UIScene } from './scenes/UIScene';
-import { VillageScene } from './scenes/VillageScene';
+import { WorldScene } from './scenes/WorldScene';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -20,7 +20,7 @@ const game = new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [BootScene, TitleScene, VillageScene, UIScene, CutsceneScene],
+  scene: [BootScene, TitleScene, WorldScene, UIScene, CutsceneScene],
 });
 
 // Handy for debugging from the browser console.

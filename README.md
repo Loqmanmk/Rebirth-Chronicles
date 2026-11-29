@@ -33,7 +33,7 @@ Then open http://localhost:5173
 - [x] Step 5 — Dialogue with choices, villagers that remember
 - [x] Step 6 — Save / load (autosave, title screen)
 - [x] Step 7 — Chapter 1: A Second Childhood (intro, quests, mini-games, King Slime, ending)
-- [ ] Step 8 — Chapter 2: Teen (levels 6-10), academy, first dungeon
+- [x] Step 8 — Chapter 2: The Academy (new maps, trial, duel, the Undercroft dungeon, Crystal Golem, ending)
 - [ ] Step 9 — Trial of Destiny and the 7 guilds
 - [ ] Step 10 — New regions and the adult arc
 
@@ -43,14 +43,15 @@ Then open http://localhost:5173
 src/
   main.ts              game config
   art/textures.ts      placeholder pixel art drawn in code
-  world/villageMap.ts  the village map (ground + objects)
+  art/chapter2Art.ts   academy, dungeon, new enemies and characters
+  world/               maps: village, academy, undercroft (+ shared types and helpers)
   entities/Player.ts   player movement, attack, health
-  entities/Slime.ts    enemies: slime, King Slime, straw target
+  entities/Enemy.ts    every enemy: slimes, bats, wisps, sentinels, bosses, the duel
   minigames/           target practice, meditation
   magic/               spell list and spell effects
   systems/progression.ts  levels, ages, stats
   systems/save.ts      save and load (browser storage)
-  story/               memory, conversations, chapter 1 objectives and cutscene text
+  story/               memory, conversations, objectives and events of each chapter
   ui/DialogueBox.ts    the talking window
-  scenes/              Boot, Title, Cutscene, Village, UI
+  scenes/              Boot, Title, Cutscene, World (any map), UI
 ```

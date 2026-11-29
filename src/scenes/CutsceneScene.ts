@@ -5,7 +5,7 @@ const FONT = 'Georgia, "Times New Roman", serif';
 export interface CutsceneData {
   /** text screens, shown one after the other */
   cards: string[];
-  /** scene to start when it ends. Without it, the Village and UI scenes are resumed. */
+  /** scene to start when it ends. Without it, the World and UI scenes are resumed. */
   next?: { key: string; data?: object };
 }
 
@@ -90,7 +90,7 @@ export class CutsceneScene extends Phaser.Scene {
         this.scene.start(this.next.key, this.next.data);
       } else {
         this.scene.wake('UI');
-        this.scene.resume('Village');
+        this.scene.resume('World');
         this.scene.stop();
       }
     });

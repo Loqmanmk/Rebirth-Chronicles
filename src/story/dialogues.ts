@@ -1,3 +1,4 @@
+import { ACADEMY_CONVERSATIONS } from './academyDialogues';
 import type { Conversation } from './dialogue';
 
 /**
@@ -108,7 +109,10 @@ const mother: Conversation = {
       },
     },
     afterChapter: {
-      text: 'Twelve already. Where did my little one go? ...The Academy term starts soon. I am not ready.',
+      text: (m) =>
+        m.has('academyArrived')
+          ? 'You came home! Are they feeding you at that Academy? You look thin.'
+          : 'Twelve already. Where did my little one go? ...The Academy is east, at the end of the road. I am not ready.',
       choices: [
         { text: "I'm hurt, Mama.", next: 'heal' },
         { text: 'I will write to you every week.' },
@@ -373,4 +377,10 @@ const villager: Conversation = {
   },
 };
 
-export const CONVERSATIONS: Record<string, Conversation> = { mother, father, elder, villager };
+export const CONVERSATIONS: Record<string, Conversation> = {
+  mother,
+  father,
+  elder,
+  villager,
+  ...ACADEMY_CONVERSATIONS,
+};

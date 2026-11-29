@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { SPELLS, SPELL_BY_ID, type SpellId } from '../magic/spells';
 import type { Stats } from '../systems/progression';
 import { Meditation } from '../minigames/Meditation';
-import { CHAPTER1_TITLE, chapter1Objective } from '../story/chapter1';
+import { currentChapter } from '../story/chapters';
 import { CONVERSATIONS } from '../story/dialogues';
 import { memory } from '../story/memory';
 import { DialogueBox } from '../ui/DialogueBox';
@@ -38,6 +38,7 @@ export class UIScene extends Phaser.Scene {
   private dialogue!: DialogueBox;
   private savedNote!: Phaser.GameObjects.Text;
   private questText!: Phaser.GameObjects.Text;
+  private chapterText!: Phaser.GameObjects.Text;
   private hudText!: Phaser.GameObjects.Text;
   private meditation!: Meditation;
   private meditationPending = false;
@@ -47,6 +48,8 @@ export class UIScene extends Phaser.Scene {
   }
 
   create(data: UIData): void {
+    // this scene restarts on every map change: forget the icons of the last run
+    this.hearts = [];
     const { width, height } = this.scale;
 
     // small permanent label, top-left
@@ -214,8 +217,8 @@ export class UIScene extends Phaser.Scene {
     this.game.events.on('saved', this.showSaved, this);
 
     // quest tracker, top-right
-    this.add
-      .text(width - 16, 44, CHAPTER1_TITLE, {
+    this.chapterText = this.add
+      .text(width - 16, 44, '', {
         fontFamily: FONT,
         fontSize: '15px',
         color: '#ffd860',
@@ -322,11 +325,12 @@ export class UIScene extends Phaser.Scene {
     this.dialogue.update(delta);
     this.meditation.update(delta);
 
-    const objective = chapter1Objective(memory, {
+    const chapter = currentChapter(memory, {
       level: this.registry.get('level') ?? 1,
       spells: this.registry.get('knownSpells') ?? [],
     });
-    if (this.questText.text !== objective) this.questText.setText(objective);
+    if (this.chapterText.text !== chapter.title) this.chapterText.setText(chapter.title);
+    if (this.questText.text !== chapter.objective) this.questText.setText(chapter.objective);
     const mana: number = this.registry.get('mana') ?? 0;
     const maxMana: number = this.registry.get('maxMana') ?? 1;
     this.manaFill.width = MANA_BAR_W * Phaser.Math.Clamp(mana / maxMana, 0, 1);

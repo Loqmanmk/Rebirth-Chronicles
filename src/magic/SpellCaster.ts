@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { Player } from '../entities/Player';
-import type { Slime } from '../entities/Slime';
+import { Tile } from '../art/textures';
+import type { Enemy } from '../entities/Enemy';
 import type { SpellDef } from './spells';
 
 export interface HitOptions {
@@ -9,7 +10,7 @@ export interface HitOptions {
 }
 
 /** The scene decides what "hitting a slime" means (damage, sparks...). */
-type HitFn = (slime: Slime, damage: number, fromX: number, fromY: number, opts?: HitOptions) => void;
+type HitFn = (slime: Enemy, damage: number, fromX: number, fromY: number, opts?: HitOptions) => void;
 
 const PROJECTILE_SPEED = 170;
 const PROJECTILE_LIFE = 750;
@@ -22,8 +23,9 @@ export class SpellCaster {
   constructor(
     private scene: Phaser.Scene,
     private player: Player,
-    private slimes: Slime[],
+    private slimes: Enemy[],
     solids: Phaser.Physics.Arcade.StaticGroup,
+    ground: Phaser.Tilemaps.TilemapLayer,
     private hit: HitFn,
   ) {
     this.projectiles = scene.physics.add.group();
@@ -38,13 +40,20 @@ export class SpellCaster {
 
     scene.physics.add.overlap(this.projectiles, slimes, (a, b) => {
       // Phaser may give the two objects in either order
-      const [orb, slime] = (a as Slime).takeHit ? [b, a] : [a, b];
-      this.onProjectileHit(orb as Phaser.Physics.Arcade.Image, slime as Slime);
+      const [orb, slime] = (a as Enemy).takeHit ? [b, a] : [a, b];
+      this.onProjectileHit(orb as Phaser.Physics.Arcade.Image, slime as Enemy);
     });
     scene.physics.add.collider(this.projectiles, solids, (a, b) => {
       const orb = this.projectiles.contains(a as Phaser.GameObjects.GameObject) ? a : b;
       this.popProjectile(orb as Phaser.Physics.Arcade.Image);
     });
+    // spells fly over water, but not through dungeon walls
+    scene.physics.add.collider(
+      this.projectiles,
+      ground,
+      (orb) => this.popProjectile(orb as Phaser.Physics.Arcade.Image),
+      (_orb, tile) => (tile as Phaser.Tilemaps.Tile).index === Tile.WALL,
+    );
   }
 
   cast(spell: SpellDef): void {
@@ -101,7 +110,7 @@ export class SpellCaster {
     this.scene.time.delayedCall(PROJECTILE_LIFE, () => this.popProjectile(orb));
   }
 
-  private onProjectileHit(orb: Phaser.Physics.Arcade.Image, slime: Slime): void {
+  private onProjectileHit(orb: Phaser.Physics.Arcade.Image, slime: Enemy): void {
     if (!orb.active || !slime.alive) return;
     const spell = orb.getData('spell') as SpellDef;
     if (spell.id === 'fire') {

@@ -18,6 +18,8 @@ export interface PlayerSave {
   selected: SpellId | null;
   x: number;
   y: number;
+  /** map the player is on (older saves do not have it: Willowbrook) */
+  map?: string;
 }
 
 export interface SaveData {
