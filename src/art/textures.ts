@@ -368,51 +368,67 @@ export interface CharacterPalette {
 const OUTLINE = '#2a1c14';
 const EYE = '#2b2b3a';
 const BOOTS = '#3a2a1e';
+const BELT = '#4a3020';
 
-// 16x16 child sprite. Letters: o outline, h hair, s skin, e eye,
-// t tunic, d tunic dark, p pants, b boots, . transparent
-const BODY = [
-  '.....otttto.....',
-  '....otttttto....',
-  '...osttttttso...',
-  '...osttttttso...',
-  '....oddddddo....',
-  '....oppooppo....',
-];
-const LEGS_IDLE = ['....obboobbo....', '.....oo..oo.....'];
-const LEGS_A = ['....obbo.oo.....', '.....oo.........'];
-const LEGS_B = ['.....oo.obbo....', '.........oo.....'];
+/** Lighter (amount > 0) or darker (amount < 0) version of a #rrggbb colour. */
+export function shade(color: string, amount: number): string {
+  const n = parseInt(color.slice(1), 16);
+  const ch = (v: number) => Math.max(0, Math.min(255, Math.round(amount > 0 ? v + (255 - v) * amount : v * (1 + amount))));
+  const r = ch((n >> 16) & 255);
+  const g = ch((n >> 8) & 255);
+  const b = ch(n & 255);
+  return '#' + ((r << 16) | (g << 8) | b).toString(16).padStart(6, '0');
+}
 
+/** Front and back views are symmetric: write the left 8 pixels, the right side is mirrored. */
+const mirror = (half: string) => half + half.split('').reverse().join('');
+
+/*
+ * Character sprites, 16 pixels wide (16 tall for children, 18 for teens and adults).
+ * Letters: o outline · h hair · H hair highlight · s skin · S skin shadow · e eye
+ *          t tunic · T tunic highlight · d tunic fold · n hand · b belt
+ *          p pants · P pants shadow · k boots · . transparent
+ */
 const HEAD_DOWN = [
-  '................',
-  '.....oooooo.....',
-  '....ohhhhhho....',
-  '...ohhhhhhhho...',
-  '...ohhhhhhhho...',
-  '...ohhsssshho...',
-  '...ohesssseho...',
-  '....osssssso....',
-];
+  '........', '.....ooo', '....ohHH', '...ohHhh', '...ohhhh', '...ohsss', '...osess', '....oSss',
+].map(mirror);
 const HEAD_UP = [
-  '................',
-  '.....oooooo.....',
-  '....ohhhhhho....',
-  '...ohhhhhhhho...',
-  '...ohhhhhhhho...',
-  '...ohhhhhhhho...',
-  '...ohhhhhhhho...',
-  '....ohhhhhho....',
-];
+  '........', '.....ooo', '....ohhh', '...ohHhh', '...ohhHh', '...ohhhh', '...ohhhh', '....ohhh',
+].map(mirror);
 const HEAD_SIDE = [
   '................',
   '.....oooooo.....',
-  '....ohhhhhho....',
-  '...ohhhhhhhho...',
+  '....ohHHhhho....',
+  '...ohHhhhhhho...',
   '...ohhhhhhhho...',
   '...ohhhhsssso...',
-  '...ohhhhsseso...',
-  '....ohhsssso....',
+  '...ohhhsssesso..',
+  '....ohhSsssso...',
 ];
+
+/** body rows; the 2nd and 5th rows are repeated for taller characters */
+const BODY_FRONT = ['....oTtt', '...ottdt', '...ntttt', '...nbbbb', '....oppp', '....opPo'].map(mirror);
+const BODY_SIDE = [
+  '.....oTttto.....',
+  '....otttttto....',
+  '....ottdtnto....',
+  '....obbbbbbo....',
+  '.....oppppo.....',
+  '.....oppPpo.....',
+];
+
+const LEGS = {
+  front: {
+    '0': ['....okko', '.....oo.'].map(mirror),
+    A: ['....okko.oo.....', '.....oo.........'],
+    B: ['.....oo.okko....', '.........oo.....'],
+  },
+  side: {
+    '0': ['.....okkkko.....', '......oooo......'],
+    A: ['....okko.okko...', '....oo....oo....'],
+    B: ['......okkko.....', '......ooo.......'],
+  },
+};
 
 export const CHARACTER_FRAMES = [
   'down0', 'downA', 'downB',
@@ -420,9 +436,12 @@ export const CHARACTER_FRAMES = [
   'side0', 'sideA', 'sideB',
 ] as const;
 
-function characterRows(head: string[], legs: string[], adult: boolean): string[] {
-  // Adults are the same sprite with a longer body.
-  const body = adult ? [...BODY.slice(0, 3), BODY[2], ...BODY.slice(3, 5), BODY[4], BODY[5]] : BODY;
+function characterRows(dir: 'down' | 'up' | 'side', step: '0' | 'A' | 'B', adult: boolean): string[] {
+  const head = dir === 'down' ? HEAD_DOWN : dir === 'up' ? HEAD_UP : HEAD_SIDE;
+  const b = dir === 'side' ? BODY_SIDE : BODY_FRONT;
+  // taller characters: the same sprite with a longer body
+  const body = adult ? [b[0], b[1], b[1], b[2], b[3], b[4], b[4], b[5]] : b;
+  const legs = LEGS[dir === 'side' ? 'side' : 'front'][step];
   return [...head, ...body, ...legs];
 }
 
@@ -435,24 +454,28 @@ export function makeCharacter(
   const colors: Record<string, string> = {
     o: OUTLINE,
     h: palette.hair,
+    H: shade(palette.hair, 0.3),
     s: palette.skin,
+    S: shade(palette.skin, -0.15),
+    n: palette.skin,
     e: EYE,
     t: palette.tunic,
+    T: shade(palette.tunic, 0.2),
     d: palette.tunicDark,
+    b: BELT,
     p: palette.pants,
-    b: BOOTS,
+    P: shade(palette.pants, -0.3),
+    k: BOOTS,
   };
   const height = adult ? 18 : 16;
   const tex = scene.textures.createCanvas(key, 16 * CHARACTER_FRAMES.length, height)!;
   const ctx = tex.getContext();
 
-  const heads = { down: HEAD_DOWN, up: HEAD_UP, side: HEAD_SIDE };
-  const legs = { '0': LEGS_IDLE, A: LEGS_A, B: LEGS_B };
-
   CHARACTER_FRAMES.forEach((frame, i) => {
-    const dir = frame.slice(0, -1) as keyof typeof heads;
-    const step = frame.slice(-1) as keyof typeof legs;
-    const rows = characterRows(heads[dir], legs[step], adult);
+    const dir = frame.slice(0, -1) as 'down' | 'up' | 'side';
+    const step = frame.slice(-1) as '0' | 'A' | 'B';
+    const rows = characterRows(dir, step, adult);
+    if (rows.length !== height) console.warn(`Sprite ${key} ${frame} has ${rows.length} rows`);
     rows.forEach((row, y) => {
       if (row.length !== 16) console.warn(`Sprite row has wrong length: "${row}"`);
       for (let x = 0; x < row.length; x++) {

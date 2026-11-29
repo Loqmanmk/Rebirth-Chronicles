@@ -26,6 +26,14 @@ Then open http://localhost:5173
 - Bag (materials, gold, equipment): I
 - Stats panel: C
 - Music on/off: M, sound effects on/off: N
+- World map: Tab
+- Pause menu (volume, objective arrow, controls, save and return to title): Esc
+- Phones and tablets: on-screen joystick and buttons appear when you touch the screen
+
+## Testing
+
+With `npm run dev`, the title screen has a **Test menu (dev only)** that starts the game at any
+point of the story (with the right level, spells, guild and items). It is not in the published game.
 
 ## Roadmap
 
@@ -41,7 +49,9 @@ Then open http://localhost:5173
 - [x] Step 10 — Chapter 4: Echoes of the First Life (Wildlands, Eldra Woods, Drake Peaks, 2 bosses, memory fragments, the Pale Stranger)
 - [x] Step 11 — Chapter 5: The Abyss (Lyra as companion, final boss, three endings and epilogue), sound effects and music
 - [x] Step 12 — The Master Years: materials and gold, crafting 12 pieces of gear, your Homestead, 3 apprentices, Sky Haven and the Stormwyrm
-- [ ] Step 13 — Art polish and publishing the game online
+- [x] Step 13 A — Art polish: detailed characters, terrain edges, animated water and lava, shadows, damage numbers, painted title screen, HUD panels, pause menu
+- [x] Step 13 A+ — Test menu, objective arrow and world map, waystones (fast travel), touch controls
+- [ ] Step 13 B — Publishing the game online
 
 ## Project structure
 
@@ -55,6 +65,8 @@ src/
   art/chapter5Art.ts   the Abyss, its monsters, the Hollow One and the Door
   audio/sound.ts       sound effects and music, made in the browser (no audio files)
   art/masterArt.ts     items, homestead, Sky Haven, apprentices
+  art/terrain.ts       ground edges, animated tiles, shadows
+  art/titleArt.ts      painted title and cutscene backgrounds
   items/items.ts       materials, loot, equipment and recipes
   world/               maps: village, academy, undercroft, lunaris, destiny, crossroads, eldra, drake, abyss, homestead, skyhaven
   guilds/              the 7 guilds, techniques, Trial of Destiny scoring, missions
@@ -68,5 +80,11 @@ src/
   story/               memory, conversations, objectives and events of each chapter
   ui/DialogueBox.ts    the talking window
   ui/BagPanels.ts      the bag (I) and the workbench
+  ui/PauseMenu.ts      the pause menu (Esc)
+  ui/WorldMapPanel.ts  the world map (Tab)
+  ui/ObjectiveMarker.ts the objective arrow and marker
+  ui/TravelPanel.ts    waystone travel
+  ui/TouchControls.ts  joystick and buttons for touch screens
+  dev/presets.ts       the test menu (development only)
   scenes/              Boot, Title, Cutscene, World (any map), UI
 ```

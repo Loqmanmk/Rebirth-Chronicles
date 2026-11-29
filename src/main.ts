@@ -12,6 +12,8 @@ const game = new Phaser.Game({
   width: 960,
   height: 540,
   pixelArt: true,
+  // a thumb on the joystick and one on a button at the same time
+  input: { activePointers: 3 },
   backgroundColor: '#120e18',
   physics: {
     default: 'arcade',

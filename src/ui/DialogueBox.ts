@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/sound';
+import { consume, pressButton } from '../input/touch';
 import type { Choice, Conversation, DialogueNode, Facts, StoryApi } from '../story/dialogue';
 import { memory } from '../story/memory';
 
@@ -39,6 +40,9 @@ export class DialogueBox {
       .rectangle(0, 0, BOX_W, BOX_H, 0x1a1420, 1)
       .setOrigin(0)
       .setStrokeStyle(2, 0xc9a64a);
+    bg.setInteractive().on('pointerdown', () => {
+      if (this.isOpen && (!this.revealed || this.choices.length === 0)) pressButton('talk');
+    });
     this.nameText = scene.add.text(20, 12, '', {
       fontFamily: FONT,
       fontSize: '18px',
@@ -53,9 +57,12 @@ export class DialogueBox {
       wordWrap: { width: BOX_W - 40 },
     });
     for (let i = 0; i < MAX_CHOICES; i++) {
-      this.choiceTexts.push(
-        scene.add.text(36, 0, '', { fontFamily: FONT, fontSize: '17px', color: '#c8c8d4' }),
-      );
+      const t = scene.add.text(36, 0, '', { fontFamily: FONT, fontSize: '17px', color: '#c8c8d4' }).setInteractive();
+      // tap an answer
+      t.on('pointerdown', () => {
+        if (this.isOpen && this.revealed && this.choices[i]) this.pick(i);
+      });
+      this.choiceTexts.push(t);
     }
     this.arrow = scene.add
       .text(BOX_W - 20, BOX_H - 12, 'E ▼', { fontFamily: FONT, fontSize: '14px', color: '#ffd860' })
@@ -162,7 +169,7 @@ export class DialogueBox {
     const just = Phaser.Input.Keyboard.JustDown;
 
     // always read the keys, so an old key press is not used later
-    const confirm = [k.E, k.SPACE, k.ENTER].map((key) => just(key)).some(Boolean);
+    const confirm = [k.E, k.SPACE, k.ENTER].map((key) => just(key)).some(Boolean) || consume('talk');
     const up = [k.UP, k.W, k.Z].map((key) => just(key)).some(Boolean);
     const down = [k.DOWN, k.S].map((key) => just(key)).some(Boolean);
     const number = [k.ONE, k.TWO, k.THREE, k.FOUR].map((key) => just(key)).indexOf(true);

@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/sound';
+import { driftingLights } from '../art/titleArt';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 
@@ -38,7 +39,8 @@ export class CutsceneScene extends Phaser.Scene {
     const { width, height } = this.scale;
     this.scene.bringToTop();
     sound.music('ending');
-    this.add.rectangle(0, 0, width, height, 0x0a0810).setOrigin(0);
+    this.add.image(0, 0, 'cutscene_bg').setOrigin(0).setScale(width / 320, height / 180);
+    driftingLights(this, [0xc8b0ff, 0xfff4d6], 0);
 
     this.text = this.add
       .text(width / 2, height / 2 - 10, '', {

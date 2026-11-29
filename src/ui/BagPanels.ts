@@ -57,6 +57,7 @@ export class InventoryPanel {
       .container((width - W) / 2, (height - H) / 2, parts)
       .setDepth(120)
       .setVisible(false);
+    (parts[0] as Phaser.GameObjects.Rectangle).setInteractive().on('pointerdown', () => this.close());
   }
 
   toggle(): void {
@@ -119,9 +120,15 @@ export class CraftPanel {
     const H = 420;
     const { width, height } = scene.scale;
     const parts: Phaser.GameObjects.GameObject[] = panelBox(scene, W, H, 'Workbench');
-    GEAR.forEach((_g, i) => {
+    GEAR.forEach((_g, i: number) => {
       const y = 48 + i * ROW_H;
-      const name = scene.add.text(40, y, '', { fontFamily: FONT, fontSize: '15px', color: '#fff4d6' });
+      const name = scene.add.text(40, y, '', { fontFamily: FONT, fontSize: '15px', color: '#fff4d6' }).setInteractive();
+      // tap once to choose, tap again to craft
+      name.on('pointerdown', () => {
+        if (!this.open) return;
+        if (this.selected === i) this.craft();
+        else this.move(i - this.selected);
+      });
       const cost = scene.add.text(W - 20, y + 1, '', { fontFamily: FONT, fontSize: '13px', color: '#8d8d99' }).setOrigin(1, 0);
       this.names.push(name);
       this.costs.push(cost);

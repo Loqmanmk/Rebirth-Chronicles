@@ -16,11 +16,13 @@ const BOLT_RANGE = 120;
 export class Companion extends Phaser.Physics.Arcade.Sprite {
   private nextHealAt = 0;
   private nextBoltAt = 0;
+  private shadow: Phaser.GameObjects.Image;
 
   constructor(private world: WorldApi) {
     super(world.scene, world.player.x - 16, world.player.y + 4, 'npc_lyra', 'down0');
     world.scene.add.existing(this);
     world.scene.physics.add.existing(this);
+    this.shadow = world.scene.add.image(this.x, this.y, 'shadow');
     const now = world.scene.time.now;
     this.nextHealAt = now + HEAL_EVERY;
     this.nextBoltAt = now + 1500;
@@ -30,6 +32,7 @@ export class Companion extends Phaser.Physics.Arcade.Sprite {
     const p = this.world.player;
     const now = this.scene.time.now;
     this.setDepth(this.y + 8);
+    this.shadow.setPosition(this.x, this.y + this.height / 2 - 1).setDepth(this.depth - 1);
 
     // follow
     const dist = Phaser.Math.Distance.Between(this.x, this.y, p.x, p.y);

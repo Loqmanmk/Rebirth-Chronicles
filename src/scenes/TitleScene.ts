@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/sound';
+import { driftingLights } from '../art/titleArt';
 import { INTRO_CARDS } from '../story/chapter1';
+import { PRESETS, applyPreset } from '../dev/presets';
 import { memory } from '../story/memory';
 import { ageForLevel, stageForLevel } from '../systems/progression';
 import { clearSave, readSave } from '../systems/save';
@@ -18,6 +20,9 @@ export class TitleScene extends Phaser.Scene {
   private texts: Phaser.GameObjects.Text[] = [];
   private selected = 0;
   private note!: Phaser.GameObjects.Text;
+  private band!: Phaser.GameObjects.Rectangle;
+  private heading!: Phaser.GameObjects.Text;
+  private subheading!: Phaser.GameObjects.Text;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
 
   constructor() {
@@ -27,12 +32,15 @@ export class TitleScene extends Phaser.Scene {
   create(): void {
     const { width, height } = this.scale;
     this.cameras.main.setBackgroundColor('#120e18');
+    // Aetheria at night, seen from Willowbrook
+    this.add.image(0, 0, 'title_bg').setOrigin(0).setScale(width / 320, height / 180);
+    driftingLights(this, [0xd8ff80, 0xffe680], 0);
 
-    // a few quiet stars
-    for (let i = 0; i < 70; i++) {
+    // twinkling stars in the sky
+    for (let i = 0; i < 40; i++) {
       const star = this.add.rectangle(
         Phaser.Math.Between(0, width),
-        Phaser.Math.Between(0, height),
+        Phaser.Math.Between(0, height * 0.45),
         2,
         2,
         0xfff4d6,
@@ -47,7 +55,7 @@ export class TitleScene extends Phaser.Scene {
       });
     }
 
-    this.add
+    this.heading = this.add
       .text(width / 2, height * 0.26, 'Rebirth Chronicles', {
         fontFamily: FONT,
         fontSize: '64px',
@@ -55,15 +63,22 @@ export class TitleScene extends Phaser.Scene {
         stroke: '#c9a64a',
         strokeThickness: 2,
       })
-      .setOrigin(0.5);
-    this.add
+      .setOrigin(0.5)
+      .setShadow(0, 0, '#c9a64a', 18, true, true);
+    this.subheading = this.add
       .text(width / 2, height * 0.26 + 56, 'A second life in the world of Aetheria', {
         fontFamily: FONT,
         fontSize: '20px',
-        color: '#c8c8d4',
+        color: '#e8e0f0',
         fontStyle: 'italic',
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setShadow(0, 2, '#07061a', 6, true, true);
+
+    // a dark band behind the menu, so it stays readable over the painting
+    this.band = this.add
+      .rectangle(width / 2, height * 0.63, 520, 150, 0x07061a, 0.55)
+      .setStrokeStyle(1, 0xc9a64a, 0.6);
 
     this.note = this.add
       .text(width / 2, height - 36, '', { fontFamily: FONT, fontSize: '15px', color: '#8d8d99' })
@@ -73,6 +88,7 @@ export class TitleScene extends Phaser.Scene {
       string,
       Phaser.Input.Keyboard.Key
     >;
+    this.input.keyboard!.on('keydown', (e: KeyboardEvent) => this.onKey(e.code));
 
     this.showMainMenu();
     sound.music('title');
@@ -93,15 +109,40 @@ export class TitleScene extends Phaser.Scene {
             },
           },
           { label: 'New Game', action: () => this.showEraseMenu() },
+          ...this.devItems(),
         ],
         'Up / Down to choose,  Enter to confirm',
       );
     } else {
       this.setMenu(
-        [{ label: 'New Game', action: () => this.newGame() }],
+        [{ label: 'New Game', action: () => this.newGame() }, ...this.devItems()],
         'Press Enter to begin your second life',
       );
     }
+  }
+
+/** "Test menu" appears only with npm run dev, never in the published game. */
+  private devItems(): MenuItem[] {
+    if (!import.meta.env.DEV) return [];
+    return [{ label: 'Test menu (dev only)', action: () => this.showTestMenu() }];
+  }
+
+  private showTestMenu(): void {
+    this.setMenu(
+      [
+        ...PRESETS.map((p) => ({
+          label: p.name,
+          action: () => {
+            applyPreset(p);
+            memory.load(readSave()!.memory);
+            this.startGame(true);
+          },
+        })),
+        { label: 'Back', action: () => this.showMainMenu() },
+      ],
+      'TEST MENU: jump to any point of the story (this erases your save)',
+      true,
+    );
   }
 
   private showEraseMenu(): void {
@@ -136,15 +177,23 @@ export class TitleScene extends Phaser.Scene {
     });
   }
 
-  private setMenu(items: MenuItem[], note: string): void {
+  private setMenu(items: MenuItem[], note: string, compact = false): void {
     const { width, height } = this.scale;
     this.texts.forEach((t) => t.destroy());
     this.items = items;
     this.selected = 0;
     this.note.setText(note);
+    // the long test list uses small rows over most of the screen
+    const top = compact ? 104 : height * 0.58 - (items.length > 2 ? 22 : 0);
+    const step = compact ? 29 : 44;
+    this.band.setPosition(width / 2, compact ? height / 2 + 8 : height * 0.63).setSize(compact ? 640 : 520, compact ? 390 : items.length > 2 ? 190 : 150);
+    this.band.setOrigin(0.5);
+    // the long test list needs the whole screen
+    this.heading.setVisible(!compact);
+    this.subheading.setVisible(!compact);
     this.texts = items.map((item, i) => {
       const text = this.add
-        .text(width / 2, height * 0.58 + i * 44, item.label, { fontFamily: FONT, fontSize: '26px' })
+        .text(width / 2, top + i * step, item.label, { fontFamily: FONT, fontSize: compact ? '17px' : '26px' })
         .setOrigin(0.5)
         .setInteractive({ useHandCursor: true });
       text.on('pointerover', () => {
@@ -165,13 +214,11 @@ export class TitleScene extends Phaser.Scene {
     });
   }
 
-  update(): void {
+  private onKey(code: string): void {
     if (this.items.length === 0) return;
-    const k = this.keys;
-    const just = Phaser.Input.Keyboard.JustDown;
-    const up = [k.UP, k.W, k.Z].map((key) => just(key)).some(Boolean);
-    const down = [k.DOWN, k.S].map((key) => just(key)).some(Boolean);
-    const confirm = [k.E, k.SPACE, k.ENTER].map((key) => just(key)).some(Boolean);
+    const up = code === 'ArrowUp' || code === 'KeyW' || code === 'KeyZ';
+    const down = code === 'ArrowDown' || code === 'KeyS';
+    const confirm = code === 'KeyE' || code === 'Space' || code === 'Enter' || code === 'NumpadEnter';
 
     if (up || down) {
       const n = this.items.length;

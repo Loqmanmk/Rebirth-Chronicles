@@ -4,6 +4,7 @@ import { GUILD_CONVERSATIONS } from './guildDialogues';
 import { WILD_CONVERSATIONS } from './wildDialogues';
 import { ABYSS_CONVERSATIONS } from './abyssDialogues';
 import { MASTER_CONVERSATIONS } from './masterDialogues';
+import { UX_CONVERSATIONS } from './uxDialogues';
 
 /**
  * Conversations of Willowbrook Village.
@@ -402,4 +403,5 @@ export const CONVERSATIONS: Record<string, Conversation> = {
   ...WILD_CONVERSATIONS,
   ...ABYSS_CONVERSATIONS,
   ...MASTER_CONVERSATIONS,
+  ...UX_CONVERSATIONS,
 };

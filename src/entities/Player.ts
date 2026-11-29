@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/sound';
+import { consume, touch } from '../input/touch';
 import { SPELLS, SPELL_BY_ID, type SpellDef, type SpellId } from '../magic/spells';
 import {
   MAX_LEVEL,
@@ -137,6 +138,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (now < this.knockUntil) return; // being pushed back, no control
 
     if (this.busy) {
+      // taps made while talking or in a menu are not kept for later
+      for (const b of ['attack', 'cast', 'technique', 'spell'] as const) consume(b);
       this.setVelocity(0, 0);
       this.attackHitbox = null;
       this.anims.play(`${this.skin}-idle-${this.animDir}`, true);
@@ -146,7 +149,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.attackHitbox && now >= this.attackUntil) this.attackHitbox = null;
 
     const k = this.keys;
-    if (Phaser.Input.Keyboard.JustDown(k.SPACE) || Phaser.Input.Keyboard.JustDown(k.J)) {
+    if (Phaser.Input.Keyboard.JustDown(k.SPACE) || Phaser.Input.Keyboard.JustDown(k.J) || consume('attack')) {
       this.tryAttack();
     }
 
@@ -154,11 +157,11 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     NUMBER_KEYS.forEach((name, i) => {
       if (Phaser.Input.Keyboard.JustDown(k[name])) this.select(SPELLS[i].id);
     });
-    if (Phaser.Input.Keyboard.JustDown(k.R)) this.selectNext();
-    if (Phaser.Input.Keyboard.JustDown(k.K) || Phaser.Input.Keyboard.JustDown(k.F)) {
+    if (Phaser.Input.Keyboard.JustDown(k.R) || consume('spell')) this.selectNext();
+    if (Phaser.Input.Keyboard.JustDown(k.K) || Phaser.Input.Keyboard.JustDown(k.F) || consume('cast')) {
       this.tryCast();
     }
-    if (Phaser.Input.Keyboard.JustDown(k.G) && this.guild) this.emit('technique');
+    if ((Phaser.Input.Keyboard.JustDown(k.G) || consume('technique')) && this.guild) this.emit('technique');
 
     if (now < this.attackUntil) {
       this.setVelocity(0, 0); // stand still while swinging
@@ -174,6 +177,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       (right ? 1 : 0) - (left ? 1 : 0),
       (down ? 1 : 0) - (up ? 1 : 0),
     );
+    // the on-screen joystick (phones)
+    if (move.lengthSq() === 0 && (touch.dx !== 0 || touch.dy !== 0)) move.set(touch.dx, touch.dy);
 
     if (move.lengthSq() === 0) {
       this.setVelocity(0, 0);
@@ -181,7 +186,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       return;
     }
 
-    const running = k.SHIFT.isDown;
+    const running = k.SHIFT.isDown || touch.run;
     move.normalize().scale((running ? RUN_SPEED : WALK_SPEED) * this.stats.speed);
     this.setVelocity(move.x, move.y);
 
@@ -439,6 +444,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     this.hp = Math.max(0, this.hp - damage);
     sound.sfx('hurt');
+    this.emit('hurt', damage);
     this.publishHp();
     this.attackHitbox = null;
     this.attackUntil = 0;

@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import { consume } from '../input/touch';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 const PANEL_W = 480;
@@ -91,7 +92,7 @@ export class Meditation {
   update(delta: number): void {
     if (!this.active) return;
     const just = Phaser.Input.Keyboard.JustDown;
-    const pressed = [this.keys.E, this.keys.SPACE].map((key) => just(key)).some(Boolean);
+    const pressed = [this.keys.E, this.keys.SPACE].map((key) => just(key)).some(Boolean) || consume('talk') || consume('attack');
 
     this.pos += (this.dir * this.speed * delta) / 1000;
     if (this.pos >= 1) {

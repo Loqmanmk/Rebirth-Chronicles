@@ -227,6 +227,9 @@ const CONFIG: Record<EnemyKind, EnemyConfig> = {
 };
 
 const STUN_TIME = 220;
+
+/** these float or fly: their shadow is drawn a little below them */
+const FLYERS = new Set<EnemyKind>(['bat', 'wisp', 'stormwisp', 'griffin', 'shade', 'voideye', 'ashwyrm', 'stormwyrm', 'hollow']);
 const KNOCKBACK_SPEED = 130;
 
 export class Enemy extends Phaser.Physics.Arcade.Sprite {
@@ -255,6 +258,8 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private barBack: Phaser.GameObjects.Rectangle;
   private barFill: Phaser.GameObjects.Rectangle;
   private barW: number;
+  private shadow: Phaser.GameObjects.Image;
+  private flying: boolean;
 
   constructor(scene: Phaser.Scene, x: number, y: number, kind: EnemyKind = 'slime') {
     const cfg = CONFIG[kind];
@@ -271,6 +276,12 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     scene.add.existing(this);
     scene.physics.add.existing(this);
     this.setScale(cfg.scale);
+    this.flying = FLYERS.has(kind);
+    this.shadow = scene.add
+      .image(x, y, 'shadow')
+      .setScale(Math.max(0.6, (this.displayWidth / 16) * 0.8), Math.max(0.6, this.displayWidth / 24))
+      .setAlpha(this.flying ? 0.6 : 1);
+    this.placeShadow();
 
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.setSize(cfg.body.w, cfg.body.h).setOffset(cfg.body.ox, cfg.body.oy);
@@ -307,9 +318,15 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return this.alive && this.damage > 0 && this.scene.time.now >= this.stunUntil;
   }
 
+  private placeShadow(): void {
+    const bottom = this.y + this.displayHeight / 2;
+    this.shadow.setPosition(this.x, this.flying ? bottom + 5 : bottom - 1).setDepth(this.y - 2);
+  }
+
   tick(delta: number, player: Player): void {
     if (!this.alive || this.cfg.behavior === 'none') return;
     const now = this.scene.time.now;
+    this.placeShadow();
 
     this.setDepth(this.y + 6);
     this.updateBar();
@@ -530,6 +547,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     (this.body as Phaser.Physics.Arcade.Body).enable = false;
     this.barBack.setVisible(false);
     this.barFill.setVisible(false);
+    this.scene.tweens.add({ targets: this.shadow, alpha: 0, duration: 400 });
     const squish = this.cfg.death === 'squish';
     this.scene.tweens.add({
       targets: this,
@@ -561,6 +579,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.refreshTint();
     this.setPosition(this.home.x, this.home.y);
     this.setVisible(true).setAlpha(1).setScale(this.cfg.scale);
+    this.scene.tweens.killTweensOf(this.shadow);
+    this.shadow.setAlpha(this.flying ? 0.6 : 1);
+    this.placeShadow();
     if (this.cfg.anim) this.play(this.cfg.anim);
     const body = this.body as Phaser.Physics.Arcade.Body;
     body.enable = true;
@@ -573,6 +594,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.scene.tweens.killTweensOf(this);
     this.barBack.destroy();
     this.barFill.destroy();
+    this.shadow.destroy();
     this.destroy();
   }
 

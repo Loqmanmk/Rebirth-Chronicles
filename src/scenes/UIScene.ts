@@ -9,6 +9,13 @@ import { CONVERSATIONS } from '../story/dialogues';
 import { memory } from '../story/memory';
 import { DialogueBox } from '../ui/DialogueBox';
 import { CraftPanel, InventoryPanel } from '../ui/BagPanels';
+import { PauseMenu } from '../ui/PauseMenu';
+import { TravelPanel } from '../ui/TravelPanel';
+import { WorldMapPanel } from '../ui/WorldMapPanel';
+import { TouchControls } from '../ui/TouchControls';
+import { touch } from '../input/touch';
+import type { WorldScene } from './WorldScene';
+import type { MapId } from '../world/types';
 
 interface UIData {
   location: string;
@@ -53,6 +60,15 @@ export class UIScene extends Phaser.Scene {
   private chapterText!: Phaser.GameObjects.Text;
   private hudText!: Phaser.GameObjects.Text;
   private meditation!: Meditation;
+  private pause!: PauseMenu;
+  private travel!: TravelPanel;
+  private worldMap!: WorldMapPanel;
+  private hint!: Phaser.GameObjects.Text;
+  private touchLayout = false;
+  private touchUi!: TouchControls;
+  /** soft dark panels behind the HUD, so it reads well on any ground */
+  private hudBox!: Phaser.GameObjects.Graphics;
+  private questBox!: Phaser.GameObjects.Graphics;
   private meditationPending = false;
 
   constructor() {
@@ -60,12 +76,15 @@ export class UIScene extends Phaser.Scene {
   }
 
   create(data: UIData): void {
+    this.touchLayout = false;
     // this scene restarts on every map change: forget the icons of the last run
     this.hearts = [];
     const { width, height } = this.scale;
 
     // small permanent label, top-left
     this.place = data;
+    this.hudBox = this.add.graphics();
+    this.questBox = this.add.graphics();
     this.infoLabel = this.add
       .text(16, 12, '', {
         fontFamily: FONT,
@@ -133,7 +152,9 @@ export class UIScene extends Phaser.Scene {
       const frame = this.add
         .rectangle(x, barY, SLOT, SLOT, 0x1a1420, 0.75)
         .setOrigin(0)
-        .setStrokeStyle(2, 0x5d5e70);
+        .setStrokeStyle(2, 0x5d5e70)
+        .setInteractive();
+      frame.on('pointerdown', () => this.game.events.emit('select-spell', spell.id));
       const icon = this.add
         .image(x + SLOT / 2, barY + SLOT / 2, 'elements', spell.id)
         .setScale(3);
@@ -217,12 +238,12 @@ export class UIScene extends Phaser.Scene {
     });
 
     // controls hint, fades away after a while
-    const hint = this.add
+    const hint = (this.hint = this.add
       .text(
         width / 2,
         height - 118,
         'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R\n' +
-          'Talk: E    Guild: G    Bag: I    Stats: C    Music: M    Sounds: N',
+          'Talk: E    Guild: G    Bag: I    Stats: C    Music: M    Sounds: N    Map: Tab    Pause: Esc',
         {
           fontFamily: FONT,
           fontSize: '14px',
@@ -233,7 +254,7 @@ export class UIScene extends Phaser.Scene {
           lineSpacing: 4,
         },
       )
-      .setOrigin(0.5);
+      .setOrigin(0.5));
     this.tweens.add({ targets: hint, alpha: 0, duration: 1200, delay: 20000 });
 
     // short messages from the game ("You fainted...")
@@ -324,7 +345,52 @@ export class UIScene extends Phaser.Scene {
       if (this.dialogue.isOpen || this.workbench.open) return;
       this.bag.toggle();
     });
-    this.input.keyboard!.on('keydown-ESC', () => this.bag.close());
+    // waystone travel list
+    this.travel = new TravelPanel(this, (map) => this.game.events.emit('travel-to', map));
+    const openTravel = (map: MapId) => this.travel.show(map);
+    this.game.events.on('open-travel', openTravel);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('open-travel', openTravel));
+
+    // Tab: the world map
+    this.worldMap = new WorldMapPanel(this);
+    this.input.keyboard!.addCapture('TAB');
+    this.input.keyboard!.on('keydown-TAB', () => this.toggleMap());
+
+    // touch screens: joystick and buttons
+    this.touchUi = new TouchControls(this, {
+      bag: () => {
+        if (!this.dialogue.isOpen && !this.workbench.open) this.bag.toggle();
+      },
+      map: () => this.toggleMap(),
+      pause: () => {
+        if (this.pause.open) this.pause.close();
+        else if (!this.dialogue.isOpen && !this.bag.open && !this.workbench.open) this.pause.show();
+      },
+    });
+
+    // Esc: close what is open, or pause the game
+    this.pause = new PauseMenu(this, () => this.returnToTitle());
+    this.input.keyboard!.on('keydown-ESC', () => {
+      if (this.workbench.open) return; // the workbench closes itself
+      if (this.bag.open) {
+        this.bag.close();
+        return;
+      }
+      if (this.travel.open) {
+        this.travel.close();
+        return;
+      }
+      if (this.worldMap.open) {
+        this.worldMap.close();
+        return;
+      }
+      if (this.pause.open) {
+        this.pause.back();
+        return;
+      }
+      if (this.dialogue.isOpen || this.meditation.active) return;
+      this.pause.show();
+    });
     this.game.events.on('open-workbench', this.openWorkbench, this);
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
@@ -419,6 +485,12 @@ export class UIScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     this.updateGuild();
+    if (touch.active && !this.touchLayout) {
+      // phones: no keyboard hint, and the guild slot moves above the buttons
+      this.touchLayout = true;
+      this.hint.setVisible(false);
+      this.guildBox.setPosition(this.scale.width - SLOT - 76, 176);
+    }
     const gold = 'Gold: ' + memory.itemCount('gold');
     if (this.goldLabel.text !== gold) this.goldLabel.setText(gold);
     this.dialogue.update(delta);
@@ -429,7 +501,10 @@ export class UIScene extends Phaser.Scene {
       spells: this.registry.get('knownSpells') ?? [],
     });
     if (this.chapterText.text !== chapter.title) this.chapterText.setText(chapter.title);
-    if (this.questText.text !== chapter.objective) this.questText.setText(chapter.objective);
+    if (this.questText.text !== chapter.objective) {
+      this.questText.setText(chapter.objective);
+      this.drawQuestBox();
+    }
     const mana: number = this.registry.get('mana') ?? 0;
     const maxMana: number = this.registry.get('maxMana') ?? 1;
     this.manaFill.width = MANA_BAR_W * Phaser.Math.Clamp(mana / maxMana, 0, 1);
@@ -490,6 +565,35 @@ export class UIScene extends Phaser.Scene {
     }
   }
 
+/** Open or close the world map (not over another window). */
+  private toggleMap(): void {
+    if (this.dialogue.isOpen || this.workbench.open || this.bag.open || this.travel.open || this.pause.open) return;
+    const world = this.scene.get('World') as WorldScene;
+    if (!world.sys.isActive()) return;
+    this.worldMap.toggle(world.mapView());
+  }
+
+  /** Save, then leave the world for the title screen. */
+  private returnToTitle(): void {
+    this.game.events.emit('request-save');
+    this.scene.stop('World');
+    this.scene.start('Title');
+  }
+
+  private drawHudBox(width: number): void {
+    this.hudBox.clear();
+    this.hudBox.fillStyle(0x07061a, 0.42);
+    this.hudBox.fillRoundedRect(6, 6, width, 130, 8);
+  }
+
+  private drawQuestBox(): void {
+    const w = Math.max(this.chapterText.width, this.questText.width) + 20;
+    const h = this.questText.y + this.questText.height - this.chapterText.y + 12;
+    this.questBox.clear();
+    this.questBox.fillStyle(0x07061a, 0.42);
+    this.questBox.fillRoundedRect(this.scale.width - w - 6, this.chapterText.y - 6, w, h, 8);
+  }
+
   private drawHearts(): void {
     const hp: number = this.registry.get('hp') ?? 0;
     const maxHp: number = this.registry.get('maxHp') ?? 0;
@@ -500,6 +604,7 @@ export class UIScene extends Phaser.Scene {
     }
     // many hearts late in the game: draw them smaller so the row stays short
     const big = maxHp <= 12;
+    this.drawHudBox(Math.max(230, 24 + maxHp * (big ? 26 : 17)));
     this.hearts.forEach((heart, i) => {
       heart.setPosition(16 + i * (big ? 26 : 17), big ? 60 : 64).setScale(big ? 3 : 2);
       heart.setVisible(i < maxHp);

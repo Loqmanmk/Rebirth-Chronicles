@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { SOLID_TILES, TILE, Tile } from '../art/textures';
+import { animateTiles, drawTerrainEdges } from '../art/terrain';
 import { Enemy, type EnemyKind } from '../entities/Enemy';
 import { Player } from '../entities/Player';
 import { playerGuild } from '../guilds/guilds';
@@ -14,6 +15,11 @@ import { memory } from '../story/memory';
 import type { WorldApi } from '../story/world';
 import { readSave, writeSave, type PlayerSave } from '../systems/save';
 import { buildMap, isMapId } from '../world/maps';
+import { nextStep } from '../world/routes';
+import { consume } from '../input/touch';
+import { currentTarget } from '../story/targets';
+import { ObjectiveMarker } from '../ui/ObjectiveMarker';
+import type { MapView } from '../ui/WorldMapPanel';
 import type { Conditional, MapId, MapObject, NpcSpawn, WorldMap } from '../world/types';
 
 const ZOOM = 3;
@@ -39,6 +45,7 @@ export interface WorldData {
 interface Npc {
   spawn: NpcSpawn;
   sprite: Phaser.GameObjects.Image;
+  shadow: Phaser.GameObjects.Image | null;
   zone: Phaser.GameObjects.Zone;
   /** hidden by story code (e.g. Cassius during the duel) */
   forcedHidden: boolean;
@@ -98,6 +105,10 @@ export class WorldScene extends Phaser.Scene {
   /** things to do when the current conversation closes */
   private afterDialogue: (() => void)[] = [];
   private api!: WorldApi;
+  private playerShadow!: Phaser.GameObjects.Image;
+  private objective!: ObjectiveMarker;
+  private objectivePoint: { x: number; y: number } | null = null;
+  private nextObjectiveCheck = 0;
   private nextMusicCheck = 0;
 
   constructor() {
@@ -121,6 +132,7 @@ export class WorldScene extends Phaser.Scene {
     const saved = save?.player;
 
     this.mapId = data.map ?? (isMapId(saved?.map) ? saved.map : 'village');
+    memory.set(`visited_${this.mapId}`);
     this.map = buildMap(this.mapId);
     const map = this.map;
     const worldW = map.width * TILE;
@@ -133,6 +145,9 @@ export class WorldScene extends Phaser.Scene {
     this.ground = tilemap.createLayer(0, tileset, 0, 0)!;
     this.ground.setDepth(-10);
     this.ground.setCollision(SOLID_TILES);
+    drawTerrainEdges(this, map.ground);
+    let tileStep = 0;
+    this.time.addEvent({ delay: 280, loop: true, callback: () => animateTiles(this, tileStep++) });
 
     // --- objects (trees, houses, torches...) with their collision boxes
     this.solids = this.physics.add.staticGroup();
@@ -160,7 +175,8 @@ export class WorldScene extends Phaser.Scene {
       const zone = this.add.zone(spawn.x, spawn.y - size.h / 2, size.w, size.h);
       this.physics.add.existing(zone, true);
       this.solids.add(zone);
-      return { spawn, sprite, zone, forcedHidden: false, visible: true };
+      const shadow = spawn.static ? null : this.add.image(spawn.x, spawn.y - 1, 'shadow').setDepth(spawn.y - 2);
+      return { spawn, sprite, shadow, zone, forcedHidden: false, visible: true };
     });
     this.talkPrompt = this.add
       .text(0, 0, 'E', {
@@ -183,6 +199,11 @@ export class WorldScene extends Phaser.Scene {
     this.physics.add.collider(this.player, this.ground);
     this.physics.add.collider(this.player, this.solids);
     this.player.on('died', () => this.onPlayerDied());
+    this.player.on('hurt', (dmg: number) => this.popNumber(this.player.x, this.player.y - 12, '-' + dmg, '#ff6060', true));
+    this.playerShadow = this.add.image(entry.x, entry.y, 'shadow');
+    this.objective = new ObjectiveMarker(this);
+    this.objectivePoint = null;
+    this.nextObjectiveCheck = 0;
     const guild = playerGuild(memory);
     this.player.guild = guild?.id ?? null;
     this.player.guildRank = guild?.rank ?? 1;
@@ -308,6 +329,67 @@ export class WorldScene extends Phaser.Scene {
     this.checkExits();
     for (const hooks of STORY_HOOKS) hooks.update?.(this.api, delta);
     this.darkness?.setPosition(this.player.x, this.player.y);
+    const p = this.player;
+    this.playerShadow.setPosition(p.x, p.y + p.height / 2 - 1).setDepth(p.depth - 1);
+    if (this.time.now >= this.nextObjectiveCheck) {
+      this.nextObjectiveCheck = this.time.now + 250;
+      this.objectivePoint = this.findObjectivePoint();
+    }
+    this.objective.update(p.busy ? null : this.objectivePoint, p);
+  }
+
+/** Everything the world map panel needs about this map. */
+  mapView(): MapView {
+    const target = currentTarget(memory, { level: this.player.level, spells: [...this.player.known] });
+    return {
+      map: this.map,
+      player: { x: this.player.x, y: this.player.y },
+      npcs: this.npcs
+        .filter((n) => n.visible)
+        .map((n) => ({ x: n.spawn.x, y: n.spawn.y - 4, waystone: n.spawn.id.startsWith('waystone_') })),
+      buildings: this.placed
+        .filter((p) => p.image.visible && p.def.solid && p.def.solid.w >= 30)
+        .map((p) => ({ x: p.def.x - p.image.width / 2, y: p.def.y - p.image.height, w: p.image.width, h: p.image.height })),
+      objective: this.objectivePoint,
+      objectiveMap: target ? target.map : null,
+    };
+  }
+
+  /** Where the current objective is on this map, or the exit (or person) that leads toward it. */
+  private findObjectivePoint(): { x: number; y: number } | null {
+    const target = currentTarget(memory, {
+      level: this.player.level,
+      spells: [...this.player.known],
+    });
+    if (!target) return null;
+    const npcPoint = (id: string) => {
+      const npc = this.npcs.find((n) => n.spawn.id === id && n.visible);
+      return npc ? { x: npc.spawn.x, y: npc.spawn.y - npc.sprite.height - 2 } : null;
+    };
+
+    if (target.map !== this.mapId) {
+      const step = nextStep(this.mapId, target.map);
+      if (!step) return null;
+      if ('npc' in step) return npcPoint(step.npc);
+      return { x: step.exit.x + step.exit.w / 2, y: step.exit.y + step.exit.h / 2 };
+    }
+    switch (target.kind) {
+      case 'npc':
+        return npcPoint(target.id);
+      case 'enemy': {
+        const p = this.player;
+        const foes = this.enemies.filter((e) => e.active && e.alive && e.kind === target.enemy);
+        foes.sort((a, b) => Phaser.Math.Distance.Between(a.x, a.y, p.x, p.y) - Phaser.Math.Distance.Between(b.x, b.y, p.x, p.y));
+        const e = foes[0];
+        return e ? { x: e.x, y: e.y - e.displayHeight / 2 - 4 } : null;
+      }
+      case 'shrine': {
+        const s = this.shrines.find((sh) => !this.player.known.has(sh.spell));
+        return s ? { x: s.x, y: s.y - 24 } : null;
+      }
+      default:
+        return null;
+    }
   }
 
   /** Boss music when a living boss is close, otherwise the music of the map. */
@@ -334,6 +416,19 @@ export class WorldScene extends Phaser.Scene {
       todo.forEach((fn) => fn());
     };
     const onStory = (name: string) => {
+      if (name === 'waystone-woken') {
+        this.afterDialogue.push(() => {
+          this.refresh();
+          sound.sfx('quest');
+          this.game.events.emit('toast', 'The waystone is awake!\nTouch any waystone to travel back here.');
+          this.saveGame();
+        });
+        return;
+      }
+      if (name === 'travel-menu') {
+        this.afterDialogue.push(() => this.game.events.emit('open-travel', this.mapId));
+        return;
+      }
       this.afterDialogue.push(() => {
         for (const hooks of STORY_HOOKS) hooks.onEvent?.(this.api, name);
       });
@@ -343,6 +438,8 @@ export class WorldScene extends Phaser.Scene {
       if (!busy) this.nextTalkAt = this.time.now + 300;
     };
     const onSaveRequest = () => this.saveGame();
+    const onSelectSpell = (id: SpellId) => this.player.select(id);
+    const onTravel = (map: MapId) => this.goTo(map, 'waystone');
     const onGear = (id: string) => {
       this.player.setBonus(blessings(memory));
       this.player.heal(99);
@@ -364,6 +461,8 @@ export class WorldScene extends Phaser.Scene {
     ev.on('player-busy', onBusy);
     ev.on('request-save', onSaveRequest);
     ev.on('gear-crafted', onGear);
+    ev.on('travel-to', onTravel);
+    ev.on('select-spell', onSelectSpell);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       ev.off('dialogue-close', onClose);
       ev.off('story-xp', onXp);
@@ -372,6 +471,8 @@ export class WorldScene extends Phaser.Scene {
       ev.off('player-busy', onBusy);
       ev.off('request-save', onSaveRequest);
       ev.off('gear-crafted', onGear);
+      ev.off('travel-to', onTravel);
+      ev.off('select-spell', onSelectSpell);
     });
   }
 
@@ -437,6 +538,7 @@ export class WorldScene extends Phaser.Scene {
       const visible = present(npc.spawn) && !npc.forcedHidden;
       npc.visible = visible;
       npc.sprite.setVisible(visible);
+      npc.shadow?.setVisible(visible);
       (npc.zone.body as Phaser.Physics.Arcade.StaticBody).enable = visible;
     }
     for (const p of this.placed) {
@@ -522,6 +624,11 @@ export class WorldScene extends Phaser.Scene {
 
   private hitEnemy(enemy: Enemy, damage: number, fromX: number, fromY: number, opts?: HitOptions): void {
     const killed = enemy.takeHit(damage, fromX, fromY, opts);
+    if (enemy.kind !== 'dummy') {
+      const top = enemy.y - enemy.displayHeight / 2 - 2;
+      this.popNumber(enemy.x, top, String(damage), damage >= 8 ? '#ffd860' : '#ffffff', damage >= 8);
+      if (opts?.source && opts.source !== 'sword') this.ringAt(enemy.x, enemy.y, 0xffffff, 20);
+    }
     sound.sfx(killed ? 'kill' : 'hit');
     this.hitSparks.explode(5, enemy.x, enemy.y);
     if (!killed) return;
@@ -566,8 +673,10 @@ export class WorldScene extends Phaser.Scene {
       }
     }
 
-    const pressed = Phaser.Input.Keyboard.JustDown(this.talkKey);
     const canTalk = near !== null && !p.busy && !p.dead && !this.travelling && this.time.now >= this.nextTalkAt;
+    // a Talk tap far from anyone is dropped; while busy it is left for the conversation
+    const pressed = Phaser.Input.Keyboard.JustDown(this.talkKey) || (canTalk && consume('talk'));
+    if (!near && !p.busy) consume('talk');
     this.talkPrompt.setVisible(canTalk);
     if (!near || !canTalk) return;
     this.talkPrompt.setPosition(near.spawn.x, near.spawn.y - near.sprite.height - 2);
@@ -704,6 +813,30 @@ You need to be level ${exit.minLevel}.`;
     this.registry.set('itemsChanged', Date.now());
   }
 
+  /** A number that jumps out of someone and fades (damage dealt or taken). */
+  private popNumber(x: number, y: number, text: string, color: string, big = false): void {
+    const label = this.add
+      .text(x + Phaser.Math.Between(-4, 4), y, text, {
+        fontFamily: 'Georgia, serif',
+        fontSize: big ? '10px' : '8px',
+        fontStyle: 'bold',
+        color,
+        stroke: '#1a1420',
+        strokeThickness: 2,
+      })
+      .setOrigin(0.5)
+      .setResolution(4)
+      .setDepth(LABEL_DEPTH);
+    this.tweens.add({ targets: label, y: y - 10, duration: 260, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: label, alpha: 0, delay: 420, duration: 300, onComplete: () => label.destroy() });
+  }
+
+  /** A ring of light, for spell impacts and level-ups. */
+  private ringAt(x: number, y: number, color: number, size: number): void {
+    const r = this.add.image(x, y, 'ring').setTint(color).setDepth(FX_DEPTH).setScale(0.1).setAlpha(0.9);
+    this.tweens.add({ targets: r, scale: size / 64, alpha: 0, duration: 320, ease: 'Quad.easeOut', onComplete: () => r.destroy() });
+  }
+
   /** Give XP to the player and show a small floating number. */
   private giveXp(amount: number, x: number, y: number): void {
     const label = this.add
@@ -724,6 +857,8 @@ You need to be level ${exit.minLevel}.`;
   private onLevelUp(level: number, stageChanged: boolean): void {
     const p = this.player;
     this.levelSparks.explode(24, p.x, p.y);
+    this.ringAt(p.x, p.y, 0xffe680, 70);
+    this.time.delayedCall(120, () => this.ringAt(p.x, p.y, 0xffffff, 44));
     sound.sfx('levelup');
     this.cameras.main.flash(250, 255, 240, 180);
     const lines = ['Level ' + level + '!   You are now ' + this.registry.get('age') + ' years old.'];

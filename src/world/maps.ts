@@ -8,6 +8,7 @@ import { buildSkyHaven } from './skyhavenMap';
 import { buildDestiny } from './destinyMap';
 import { buildLunaris } from './lunarisMap';
 import type { MapId, WorldMap } from './types';
+import { waystoneFor } from './waystones';
 import { buildUndercroft } from './undercroftMap';
 import { buildVillage } from './villageMap';
 
@@ -26,8 +27,17 @@ const BUILDERS: Record<MapId, () => WorldMap> = {
 };
 
 export function buildMap(id: MapId): WorldMap {
-  return (BUILDERS[id] ?? buildVillage)();
+  const map = (BUILDERS[id] ?? buildVillage)();
+  // every main area has a waystone for fast travel
+  const stone = waystoneFor(map.id);
+  if (stone) {
+    map.npcs.push(stone.npc);
+    map.entries.waystone = stone.entry;
+  }
+  return map;
 }
+
+export const ALL_MAPS = Object.keys(BUILDERS) as MapId[];
 
 export function isMapId(id: unknown): id is MapId {
   return typeof id === 'string' && id in BUILDERS;

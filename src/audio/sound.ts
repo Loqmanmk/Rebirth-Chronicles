@@ -4,7 +4,8 @@
  *
  * Browsers only allow sound after the player pressed a key or clicked,
  * so the audio starts on the first input (see unlock()).
- * M = music on/off, N = sound effects on/off (remembered in this browser).
+ * M = music on/off, N = sound effects on/off. Volume levels are set in the pause menu (Esc).
+ * Settings are remembered in this browser.
  */
 
 export type Sfx =
@@ -81,17 +82,24 @@ const TRACKS: Record<Mood, Track> = {
 
 const midi = (n: number) => 440 * Math.pow(2, (n - 69) / 12);
 
-function readSetting(key: string): boolean {
+/** volume levels: 0 = off, 1 = low, 2 = medium, 3 = high */
+export const LEVEL_NAMES = ['Off', 'Low', 'Medium', 'High'];
+const MUSIC_GAIN = [0, 0.08, 0.16, 0.26];
+const SFX_GAIN = [0, 0.25, 0.5, 0.8];
+
+function readLevel(key: string, oldKey: string): number {
   try {
-    return localStorage.getItem(key) !== 'off';
+    const v = localStorage.getItem(key);
+    if (v !== null) return Math.max(0, Math.min(3, Number(v) || 0));
+    return localStorage.getItem(oldKey) === 'off' ? 0 : 2; // settings from before the volume levels
   } catch {
-    return true;
+    return 2;
   }
 }
 
-function writeSetting(key: string, on: boolean): void {
+function writeLevel(key: string, level: number): void {
   try {
-    localStorage.setItem(key, on ? 'on' : 'off');
+    localStorage.setItem(key, String(level));
   } catch {
     // private window: the setting is just not remembered
   }
@@ -102,8 +110,19 @@ class SoundSystem {
   private sfxGain!: GainNode;
   private musicGain!: GainNode;
   private noise!: AudioBuffer;
-  musicOn = readSetting('rc-music');
-  sfxOn = readSetting('rc-sfx');
+  musicLevel = readLevel('rc-music-level', 'rc-music');
+  sfxLevel = readLevel('rc-sfx-level', 'rc-sfx');
+  /** the level to come back to when M / N switch the sound on again */
+  private lastMusic = this.musicLevel || 2;
+  private lastSfx = this.sfxLevel || 2;
+
+  get musicOn(): boolean {
+    return this.musicLevel > 0;
+  }
+
+  get sfxOn(): boolean {
+    return this.sfxLevel > 0;
+  }
 
   private mood: Mood | null = null;
   private timer: number | null = null;
@@ -120,10 +139,10 @@ class SoundSystem {
       master.gain.value = 0.9;
       master.connect(this.ctx.destination);
       this.sfxGain = this.ctx.createGain();
-      this.sfxGain.gain.value = this.sfxOn ? 0.5 : 0;
+      this.sfxGain.gain.value = SFX_GAIN[this.sfxLevel];
       this.sfxGain.connect(master);
       this.musicGain = this.ctx.createGain();
-      this.musicGain.gain.value = this.musicOn ? 0.16 : 0;
+      this.musicGain.gain.value = MUSIC_GAIN[this.musicLevel];
       this.musicGain.connect(master);
       // one second of white noise, for hits and slams
       this.noise = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
@@ -138,17 +157,27 @@ class SoundSystem {
     return this.ctx !== null && this.ctx.state === 'running';
   }
 
+  setMusicLevel(level: number): void {
+    this.musicLevel = Math.max(0, Math.min(3, level));
+    if (this.musicLevel > 0) this.lastMusic = this.musicLevel;
+    writeLevel('rc-music-level', this.musicLevel);
+    if (this.ctx) this.musicGain.gain.setTargetAtTime(MUSIC_GAIN[this.musicLevel], this.ctx.currentTime, 0.05);
+  }
+
+  setSfxLevel(level: number): void {
+    this.sfxLevel = Math.max(0, Math.min(3, level));
+    if (this.sfxLevel > 0) this.lastSfx = this.sfxLevel;
+    writeLevel('rc-sfx-level', this.sfxLevel);
+    if (this.ctx) this.sfxGain.gain.setTargetAtTime(SFX_GAIN[this.sfxLevel], this.ctx.currentTime, 0.05);
+  }
+
   toggleMusic(): boolean {
-    this.musicOn = !this.musicOn;
-    writeSetting('rc-music', this.musicOn);
-    if (this.ctx) this.musicGain.gain.setTargetAtTime(this.musicOn ? 0.16 : 0, this.ctx.currentTime, 0.05);
+    this.setMusicLevel(this.musicOn ? 0 : this.lastMusic);
     return this.musicOn;
   }
 
   toggleSfx(): boolean {
-    this.sfxOn = !this.sfxOn;
-    writeSetting('rc-sfx', this.sfxOn);
-    if (this.ctx) this.sfxGain.gain.setTargetAtTime(this.sfxOn ? 0.5 : 0, this.ctx.currentTime, 0.05);
+    this.setSfxLevel(this.sfxOn ? 0 : this.lastSfx);
     return this.sfxOn;
   }
 
