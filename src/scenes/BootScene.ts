@@ -3,6 +3,7 @@ import { createChapter2Textures } from '../art/chapter2Art';
 import { createChapter3Textures } from '../art/chapter3Art';
 import { createChapter4Textures } from '../art/chapter4Art';
 import { createChapter5Textures } from '../art/chapter5Art';
+import { createMasterTextures } from '../art/masterArt';
 import { createAllTextures } from '../art/textures';
 
 /** Prepares all textures and animations, then opens the title screen. */
@@ -17,6 +18,7 @@ export class BootScene extends Phaser.Scene {
     createChapter3Textures(this);
     createChapter4Textures(this);
     createChapter5Textures(this);
+    createMasterTextures(this);
     this.scene.start('Title');
   }
 }

@@ -5,7 +5,8 @@ import type { SpellId } from '../magic/spells';
 /** Every place the player can be. */
 export type MapId =
   | 'village' | 'academy' | 'undercroft' | 'lunaris' | 'destiny'
-  | 'crossroads' | 'eldra' | 'drake' | 'abyss';
+  | 'crossroads' | 'eldra' | 'drake' | 'abyss'
+  | 'homestead' | 'skyhaven';
 
 export interface Point {
   x: number;

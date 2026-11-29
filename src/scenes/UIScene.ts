@@ -8,6 +8,7 @@ import { currentChapter } from '../story/chapters';
 import { CONVERSATIONS } from '../story/dialogues';
 import { memory } from '../story/memory';
 import { DialogueBox } from '../ui/DialogueBox';
+import { CraftPanel, InventoryPanel } from '../ui/BagPanels';
 
 interface UIData {
   location: string;
@@ -44,6 +45,9 @@ export class UIScene extends Phaser.Scene {
   private guildLabel!: Phaser.GameObjects.Text;
   private shownGuild = '';
   private dialogue!: DialogueBox;
+  private bag!: InventoryPanel;
+  private workbench!: CraftPanel;
+  private goldLabel!: Phaser.GameObjects.Text;
   private savedNote!: Phaser.GameObjects.Text;
   private questText!: Phaser.GameObjects.Text;
   private chapterText!: Phaser.GameObjects.Text;
@@ -94,6 +98,13 @@ export class UIScene extends Phaser.Scene {
     });
     this.add.rectangle(16, 104, MANA_BAR_W + 4, 8, 0x1a1420).setOrigin(0);
     this.xpFill = this.add.rectangle(18, 106, 0, 4, 0xffd860).setOrigin(0);
+    this.goldLabel = this.add.text(16, 116, '', {
+      fontFamily: FONT,
+      fontSize: '14px',
+      color: '#ffd860',
+      stroke: '#1a1420',
+      strokeThickness: 4,
+    });
 
     // stats panel (press C)
     const panelBg = this.add
@@ -211,7 +222,7 @@ export class UIScene extends Phaser.Scene {
         width / 2,
         height - 118,
         'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R\n' +
-          'Talk: E    Guild: G    Stats: C    Music: M    Sounds: N',
+          'Talk: E    Guild: G    Bag: I    Stats: C    Music: M    Sounds: N',
         {
           fontFamily: FONT,
           fontSize: '14px',
@@ -306,11 +317,22 @@ export class UIScene extends Phaser.Scene {
     });
     this.game.events.on('dialogue-start', this.startDialogue, this);
 
+    // the bag (I) and the workbench (opened from the homestead)
+    this.bag = new InventoryPanel(this);
+    this.workbench = new CraftPanel(this, (gear) => this.game.events.emit('gear-crafted', gear.id));
+    this.input.keyboard!.on('keydown-I', () => {
+      if (this.dialogue.isOpen || this.workbench.open) return;
+      this.bag.toggle();
+    });
+    this.input.keyboard!.on('keydown-ESC', () => this.bag.close());
+    this.game.events.on('open-workbench', this.openWorkbench, this);
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.registry.events.off('changedata-hp', this.drawHearts, this);
       this.registry.events.off('changedata-maxHp', this.drawHearts, this);
       this.game.events.off('toast', this.showToast, this);
       this.game.events.off('dialogue-start', this.startDialogue, this);
+      this.game.events.off('open-workbench', this.openWorkbench, this);
       this.game.events.off('saved', this.showSaved, this);
       this.game.events.off('hud', this.showHud, this);
       this.game.events.off('story-event', this.onStoryEvent, this);
@@ -326,6 +348,11 @@ export class UIScene extends Phaser.Scene {
   private showHud(text: string | null): void {
     this.hudText.setVisible(Boolean(text));
     if (text) this.hudText.setText(text);
+  }
+
+  private openWorkbench(): void {
+    this.bag.close();
+    this.workbench.show();
   }
 
   private onStoryEvent(name: string): void {
@@ -392,6 +419,8 @@ export class UIScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     this.updateGuild();
+    const gold = 'Gold: ' + memory.itemCount('gold');
+    if (this.goldLabel.text !== gold) this.goldLabel.setText(gold);
     this.dialogue.update(delta);
     this.meditation.update(delta);
 
@@ -469,13 +498,17 @@ export class UIScene extends Phaser.Scene {
       const i = this.hearts.length;
       this.hearts.push(this.add.image(16 + i * 26, 60, 'heart', 'full').setOrigin(0).setScale(3));
     }
+    // many hearts late in the game: draw them smaller so the row stays short
+    const big = maxHp <= 12;
     this.hearts.forEach((heart, i) => {
+      heart.setPosition(16 + i * (big ? 26 : 17), big ? 60 : 64).setScale(big ? 3 : 2);
       heart.setVisible(i < maxHp);
       const frame = i < hp ? 'full' : 'empty';
       if (heart.frame.name !== frame) {
         heart.setFrame(frame);
         if (frame === 'empty') {
-          this.tweens.add({ targets: heart, scale: { from: 4, to: 3 }, duration: 200 });
+          const size = big ? 3 : 2;
+          this.tweens.add({ targets: heart, scale: { from: size + 1, to: size }, duration: 200 });
         }
       }
     });

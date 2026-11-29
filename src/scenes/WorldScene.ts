@@ -5,6 +5,7 @@ import { Enemy, type EnemyKind } from '../entities/Enemy';
 import { Player } from '../entities/Player';
 import { playerGuild } from '../guilds/guilds';
 import { blessings } from '../story/chapter4';
+import { GEAR_BY_ID, ITEMS, rollLoot } from '../items/items';
 import { resetTechnique, useTechnique } from '../guilds/techniques';
 import { SpellCaster, type HitOptions } from '../magic/SpellCaster';
 import { SPELL_BY_ID, type SpellDef, type SpellId } from '../magic/spells';
@@ -342,6 +343,14 @@ export class WorldScene extends Phaser.Scene {
       if (!busy) this.nextTalkAt = this.time.now + 300;
     };
     const onSaveRequest = () => this.saveGame();
+    const onGear = (id: string) => {
+      this.player.setBonus(blessings(memory));
+      this.player.heal(99);
+      this.levelSparks.explode(20, this.player.x, this.player.y);
+      sound.sfx('craft');
+      this.game.events.emit('toast', `You crafted the ${GEAR_BY_ID[id]?.name ?? 'item'} and put it on!`);
+      this.saveGame();
+    };
     const onXp = (amount: number) => this.giveXp(amount, this.player.x, this.player.y - 8);
     const onHeal = () => {
       sound.sfx('heal');
@@ -354,6 +363,7 @@ export class WorldScene extends Phaser.Scene {
     ev.on('story-event', onStory);
     ev.on('player-busy', onBusy);
     ev.on('request-save', onSaveRequest);
+    ev.on('gear-crafted', onGear);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       ev.off('dialogue-close', onClose);
       ev.off('story-xp', onXp);
@@ -361,6 +371,7 @@ export class WorldScene extends Phaser.Scene {
       ev.off('story-event', onStory);
       ev.off('player-busy', onBusy);
       ev.off('request-save', onSaveRequest);
+      ev.off('gear-crafted', onGear);
     });
   }
 
@@ -520,6 +531,7 @@ export class WorldScene extends Phaser.Scene {
       this.gooSparks.setParticleTint(enemy.kind === 'slime' || enemy.kind === 'king' ? 0x4fc878 : 0xc8c4d0);
       this.gooSparks.explode(enemy.isBoss ? 40 : 12, enemy.x, enemy.y);
       if (enemy.xp > 0) this.giveXp(enemy.xp, enemy.x, enemy.y);
+      this.dropLoot(enemy);
     }
     for (const hooks of STORY_HOOKS) hooks.onEnemyKilled?.(this.api, enemy);
   }
@@ -662,6 +674,34 @@ You need to be level ${exit.minLevel}.`;
       this.scene.launch('Cutscene', { cards });
       this.scene.pause();
     });
+  }
+
+  /** The enemy's materials and gold go straight into the bag, with a small floating label. */
+  private dropLoot(enemy: Enemy): void {
+    rollLoot(enemy.kind).forEach((drop, i) => {
+      memory.addItem(drop.item, drop.count);
+      const def = ITEMS[drop.item];
+      const label = this.add
+        .text(enemy.x, enemy.y + 2 + i * 7, '+' + drop.count + ' ' + (drop.count === 1 ? def.name : def.plural), {
+          fontFamily: 'Georgia, serif',
+          fontSize: '7px',
+          color: '#' + def.color.toString(16).padStart(6, '0'),
+          stroke: '#1a1420',
+          strokeThickness: 2,
+        })
+        .setOrigin(0.5)
+        .setResolution(4)
+        .setDepth(LABEL_DEPTH);
+      this.tweens.add({
+        targets: label,
+        y: label.y - 12,
+        alpha: 0,
+        delay: 200 + i * 120,
+        duration: 1000,
+        onComplete: () => label.destroy(),
+      });
+    });
+    this.registry.set('itemsChanged', Date.now());
   }
 
   /** Give XP to the player and show a small floating number. */

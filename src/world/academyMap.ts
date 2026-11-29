@@ -104,6 +104,7 @@ export function buildAcademy(): WorldMap {
     { ...npc('cassius', 35, 27), hideIf: 'duelWon' },
     { ...npc('cassius', 13, 32), id: 'cassius', showIf: 'duelWon' }, // trains in the yard afterwards
     npc('instructor', 8, 29),
+    { ...npc('toma', 23, 20), showIf: 'gameComplete', hideIf: 'appr_toma' },
   ];
 
   k.scatterNature(0.03);

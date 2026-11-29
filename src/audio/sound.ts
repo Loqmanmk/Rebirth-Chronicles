@@ -9,10 +9,10 @@
 
 export type Sfx =
   | 'swing' | 'hit' | 'kill' | 'hurt' | 'cast' | 'heal' | 'levelup' | 'quest'
-  | 'select' | 'confirm' | 'travel' | 'slam' | 'roar' | 'shot' | 'technique' | 'blink';
+  | 'select' | 'confirm' | 'travel' | 'slam' | 'roar' | 'shot' | 'technique' | 'blink' | 'craft' | 'build';
 
 export type Mood =
-  | 'title' | 'village' | 'academy' | 'dungeon' | 'city' | 'wild' | 'boss' | 'abyss' | 'ending';
+  | 'title' | 'village' | 'academy' | 'dungeon' | 'city' | 'wild' | 'boss' | 'abyss' | 'ending' | 'sky';
 
 interface Track {
   bpm: number;
@@ -66,6 +66,11 @@ const TRACKS: Record<Mood, Track> = {
     bpm: 58, root: 59, leadWave: 'sine', leadLength: 4,
     lead: [0, null, null, null, 1, null, null, null, 6, null, null, null, 5, null, 1, null],
     bass: [-24, null, null, null, null, null, null, null, -23, null, null, null, null, null, null, null],
+  },
+  sky: {
+    bpm: 88, root: 74, leadWave: 'triangle', leadLength: 2,
+    lead: [0, null, 7, null, 11, null, 14, null, 12, null, 7, null, 4, null, 9, null],
+    bass: [-24, null, null, null, -17, null, null, null, -20, null, null, null, -15, null, null, null],
   },
   ending: {
     bpm: 72, root: 69, leadWave: 'triangle', leadLength: 2,
@@ -242,6 +247,17 @@ class SoundSystem {
       case 'roar':
         this.tone(110, 0.6, 'sawtooth', 0.15, { slideTo: 55 });
         this.hiss(0.5, 0.2, 600);
+        break;
+      case 'craft':
+        [0, 7, 12].forEach((n, i) => {
+          this.hiss(0.05, 0.3, 3000, i * 0.12);
+          this.tone(midi(84 + n), 0.12, 'square', 0.08, { delay: i * 0.12 });
+        });
+        break;
+      case 'build':
+        for (let i = 0; i < 4; i++) this.hiss(0.08, 0.35, 900, i * 0.15);
+        this.tone(midi(72), 0.4, 'triangle', 0.15, { delay: 0.6 });
+        this.tone(midi(79), 0.5, 'triangle', 0.15, { delay: 0.75 });
         break;
       case 'blink':
         this.tone(1200, 0.15, 'sine', 0.1, { slideTo: 200 });

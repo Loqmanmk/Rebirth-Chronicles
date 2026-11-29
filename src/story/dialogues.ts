@@ -3,6 +3,7 @@ import type { Conversation } from './dialogue';
 import { GUILD_CONVERSATIONS } from './guildDialogues';
 import { WILD_CONVERSATIONS } from './wildDialogues';
 import { ABYSS_CONVERSATIONS } from './abyssDialogues';
+import { MASTER_CONVERSATIONS } from './masterDialogues';
 
 /**
  * Conversations of Willowbrook Village.
@@ -16,6 +17,7 @@ const mother: Conversation = {
   name: 'Mother',
   start: (m) => {
     if (!m.has('motherMet')) return 'first';
+    if (m.has('gameComplete')) return 'master';
     if (m.has('chapter1Done')) return 'afterChapter';
     if (m.has('kingSlimeDefeated')) return 'ending';
     if (m.counters.fainted > m.num('motherFaintsSeen')) return 'fainted';
@@ -110,6 +112,16 @@ const mother: Conversation = {
         api.heal();
         api.event('chapter1-end');
       },
+    },
+    master: {
+      text: (m) =>
+        m.has('home1')
+          ? 'The hero of Aetheria, with a house of your own. I never know what to call you now. "My child" still works.'
+          : 'Hobb says there is an empty field west of the village. A hero should have a home, you know. Close to their mother.',
+      choices: [
+        { text: "I'm hurt, Mama.", next: 'heal' },
+        { text: 'I love you, Mama.' },
+      ],
     },
     afterChapter: {
       text: (m) =>
@@ -389,4 +401,5 @@ export const CONVERSATIONS: Record<string, Conversation> = {
   ...GUILD_CONVERSATIONS,
   ...WILD_CONVERSATIONS,
   ...ABYSS_CONVERSATIONS,
+  ...MASTER_CONVERSATIONS,
 };

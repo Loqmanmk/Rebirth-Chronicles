@@ -73,6 +73,10 @@ export function buildLunaris(): WorldMap {
   k.add({ key: 'fence_h', ...k.at(27, 37), solid: { w: 16, h: 5 }, hideIf: 'wildlandsOpen' });
   k.add({ key: 'fence_h', ...k.at(28, 37), solid: { w: 16, h: 5 }, hideIf: 'wildlandsOpen' });
 
+  // --- the skyship dock (the Master years)
+  k.reserve(45, 13, 55, 20);
+  k.add({ key: 'skyship', x: 51 * TILE, y: 19 * TILE, showIf: 'gameComplete' });
+
   // --- people
   const npcs: NpcSpawn[] = GUILDS.map((g, i) => ({
     id: `envoy_${g.id}`,
@@ -84,6 +88,8 @@ export function buildLunaris(): WorldMap {
     { id: 'board', key: 'board', ...k.at(24, 13), static: true, solid: { w: 24, h: 6 } },
     { id: 'ranking', key: 'ranking', ...k.at(32, 13), static: true, solid: { w: 24, h: 6 } },
     { id: 'guard', key: 'npc_guard', ...k.at(29, 35) },
+    { id: 'ysolde', key: 'npc_ysolde', ...k.at(20, 26), showIf: 'gameComplete', hideIf: 'appr_ysolde' },
+    { id: 'aldric', key: 'npc_aldric', ...k.at(47, 17), showIf: 'gameComplete' },
   );
 
   k.scatterNature(0.03);
@@ -103,6 +109,7 @@ export function buildLunaris(): WorldMap {
       west: { x: 2 * TILE + 8, y: 23 * TILE + 4 },
       hall: { x: 28 * TILE, y: 13 * TILE },
       south: { x: 28 * TILE, y: 36 * TILE },
+      dock: { x: 46 * TILE, y: 18 * TILE },
     },
     exits: [
       { x: 0, y: 21 * TILE, w: 6, h: 4 * TILE, to: 'academy', entry: 'east' },

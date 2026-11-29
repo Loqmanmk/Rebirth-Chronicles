@@ -29,12 +29,14 @@ export const Tile = {
   VOID: 16,
   ABYSS: 17,
   ABYSS_CRACK: 18,
+  SKY: 19,
+  CLOUD: 20,
 } as const;
 
 /** tiles nobody can walk on */
-export const SOLID_TILES = [Tile.WATER, Tile.WALL, Tile.LAVA, Tile.VOID];
+export const SOLID_TILES = [Tile.WATER, Tile.WALL, Tile.LAVA, Tile.VOID, Tile.SKY];
 
-const TILE_COUNT = 19;
+const TILE_COUNT = 21;
 
 export type Ctx = CanvasRenderingContext2D;
 
@@ -209,6 +211,18 @@ function makeTiles(scene: Phaser.Scene): void {
   for (const [x, y] of [[3, 2], [4, 3], [5, 4], [5, 5], [6, 6], [8, 7], [9, 8], [11, 9], [12, 11]]) {
     rect(ctx, ox + x, y, 1, 1, '#a040e0');
   }
+
+  // open sky (solid): blue with a wisp of cloud
+  ox = Tile.SKY * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#7ab8f0');
+  speckle(ctx, rng, ox, ['#86c2f4', '#70aee8'], 10);
+  rect(ctx, ox + 3, 6, 6, 1, '#c8e4fc');
+  rect(ctx, ox + 5, 5, 3, 1, '#c8e4fc');
+
+  // walkable cloud bridges and island edges
+  ox = Tile.CLOUD * TILE;
+  rect(ctx, ox, 0, TILE, TILE, '#eef6ff');
+  speckle(ctx, rng, ox, ['#ffffff', '#dce8f8', '#e4eefc'], 22);
 
   // training-yard sand
   ox = Tile.SAND * TILE;

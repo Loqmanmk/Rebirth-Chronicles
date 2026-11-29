@@ -28,6 +28,8 @@ export interface MemoryData {
   flags: Record<string, FlagValue>;
   affinity: Record<string, number>;
   counters: Partial<Counters>;
+  /** materials and gold (older saves do not have it) */
+  items?: Record<string, number>;
 }
 
 export class Memory {
@@ -37,6 +39,8 @@ export class Memory {
   affinity: Record<string, number> = {};
   /** things the player did in the world */
   counters: Counters = freshCounters();
+  /** materials and gold, by item id */
+  items: Record<string, number> = {};
 
   has(flag: string): boolean {
     return Boolean(this.flags[flag]);
@@ -54,6 +58,28 @@ export class Memory {
 
   set(flag: string, value: FlagValue = true): void {
     this.flags[flag] = value;
+  }
+
+  // ------------------------------------------------------------ items
+
+  itemCount(id: string): number {
+    return this.items[id] ?? 0;
+  }
+
+  addItem(id: string, n = 1): void {
+    this.items[id] = this.itemCount(id) + n;
+  }
+
+  /** true when every item of the cost is there */
+  canPay(cost: Partial<Record<string, number>>): boolean {
+    return Object.entries(cost).every(([id, n]) => this.itemCount(id) >= (n ?? 0));
+  }
+
+  /** take the cost out of the inventory; false (and nothing taken) when it is too much */
+  pay(cost: Partial<Record<string, number>>): boolean {
+    if (!this.canPay(cost)) return false;
+    for (const [id, n] of Object.entries(cost)) this.items[id] = this.itemCount(id) - (n ?? 0);
+    return true;
   }
 
   /** count one more of something (kills, casts...) */
@@ -79,15 +105,17 @@ export class Memory {
     this.flags = {};
     this.affinity = {};
     this.counters = freshCounters();
+    this.items = {};
   }
 
   toJSON(): MemoryData {
-    return { flags: this.flags, affinity: this.affinity, counters: this.counters };
+    return { flags: this.flags, affinity: this.affinity, counters: this.counters, items: this.items };
   }
 
   load(data: MemoryData): void {
     this.flags = { ...data.flags };
     this.affinity = { ...data.affinity };
+    this.items = { ...(data.items ?? {}) };
     // older saves do not have every counter
     const fresh = freshCounters();
     this.counters = {

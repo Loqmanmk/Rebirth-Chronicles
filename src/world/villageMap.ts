@@ -114,6 +114,8 @@ export function buildVillage(): WorldMap {
   npc('npc_father', 20, 11);
   npc('npc_elder', 33, 20);
   npc('npc_villager', 41, 24);
+  // the Master years: a kid who wants to be your apprentice
+  npcs.push({ id: 'pip', key: 'npc_pip', ...at(27, 25), showIf: 'gameComplete', hideIf: 'appr_pip' });
 
   // --- element shrines: touch one to learn its spell
   const shrines: WorldMap['shrines'] = [];
@@ -202,8 +204,19 @@ export function buildVillage(): WorldMap {
     entries: {
       home: spawn,
       east: { x: 61 * TILE, y: 23 * TILE + 4 },
+      west: { x: 2 * TILE, y: 23 * TILE + 4 },
     },
     exits: [
+      {
+        x: 0,
+        y: 21 * TILE,
+        w: 6,
+        h: 4 * TILE,
+        to: 'homestead',
+        entry: 'east',
+        lockedUnless: 'gameComplete',
+        lockedText: 'A quiet, empty field lies west of the village.\nOne day, maybe.',
+      },
       {
         x: MAP_W * TILE - 6,
         y: 21 * TILE,

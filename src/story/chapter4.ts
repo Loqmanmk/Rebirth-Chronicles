@@ -1,3 +1,4 @@
+import { gearBonus } from '../items/items';
 import type { Facts } from './dialogue';
 import type { Memory } from './memory';
 
@@ -18,12 +19,14 @@ export function beaconsLit(m: Memory): number {
   return count(m, 'beacon');
 }
 
-/** Permanent rewards of the chapter, added to the player's stats. */
-export function blessings(m: Memory): { hp: number; strength: number; magic: number } {
+/** Permanent rewards (chapter 4 blessings + crafted equipment), added to the player's stats. */
+export function blessings(m: Memory): { hp: number; strength: number; magic: number; mana: number } {
+  const gear = gearBonus(m);
   return {
-    hp: m.has('sylvanBlessing') ? 1 : 0,
-    strength: m.has('drakeheart') ? 1 : 0,
-    magic: 0,
+    hp: (m.has('sylvanBlessing') ? 1 : 0) + gear.hp,
+    strength: (m.has('drakeheart') ? 1 : 0) + gear.strength,
+    magic: gear.magic,
+    mana: gear.mana,
   };
 }
 

@@ -20,7 +20,9 @@ export type EnemyKind =
   // chapter 4: the Wildlands
   | 'wolf' | 'thornling' | 'salamander' | 'rockback' | 'blightwood' | 'ashwyrm'
   // chapter 5: the Abyss
-  | 'shade' | 'voideye' | 'voidknight' | 'hollow';
+  | 'shade' | 'voideye' | 'voidknight' | 'hollow'
+  // the Master years: Sky Haven
+  | 'griffin' | 'stormwisp' | 'skyguard' | 'stormwyrm';
 
 type Behavior = 'chase' | 'flutter' | 'ranged' | 'boss' | 'duelist' | 'none';
 
@@ -184,6 +186,36 @@ const CONFIG: Record<EnemyKind, EnemyConfig> = {
     shot: { every: 2000, speed: 100, damage: 2, color: 0xa040e0, keepAway: 0, spread: 5 },
     summon: { kind: 'shade', count: 3 },
     blink: 5500,
+  },
+  // ---------------------------------------------------- Sky Haven
+  griffin: {
+    name: 'Griffin', texture: 'griffin', frame: 'a', anim: 'griffin-fly', behavior: 'flutter',
+    hp: 40, scale: 1, body: { w: 14, h: 8, ox: 5, oy: 9 },
+    wanderSpeed: 26, chaseSpeed: 78, sight: 120, leash: 220,
+    damage: 3, xp: 70, respawnTime: 60000, weight: 0.8, death: 'fade',
+  },
+  stormwisp: {
+    name: 'Storm Wisp', texture: 'wisp', frame: 'a', anim: 'wisp-float', behavior: 'ranged', tint: 0x9fe8ff,
+    hp: 32, scale: 1.2, body: { w: 8, h: 8, ox: 3, oy: 6 },
+    wanderSpeed: 16, chaseSpeed: 38, sight: 140, leash: 200,
+    damage: 3, xp: 65, respawnTime: 60000, weight: 0.8, death: 'fade',
+    shot: { every: 2000, speed: 115, damage: 3, color: 0x9fe8ff, keepAway: 80 },
+  },
+  skyguard: {
+    name: 'Skyguard', texture: 'sentinel', behavior: 'chase', tint: 0xf0e0a0,
+    hp: 80, scale: 1.2, body: { w: 10, h: 6, ox: 3, oy: 13 },
+    wanderSpeed: 0, chaseSpeed: 34, sight: 90, leash: 160,
+    damage: 4, xp: 90, respawnTime: 60000, weight: 0.25, death: 'fade',
+  },
+  stormwyrm: {
+    name: 'The Stormwyrm', texture: 'ashwyrm', frame: 'a', anim: 'ashwyrm-fly', behavior: 'boss', tint: 0x9fd0ff,
+    hp: 450, scale: 1.6, body: { w: 24, h: 10, ox: 10, oy: 22 },
+    wanderSpeed: 0, chaseSpeed: 34, sight: 220, leash: 600,
+    damage: 4, xp: 1200, respawnTime: 0, weight: 0.05, death: 'fade',
+    slam: { every: 4000, radius: 60, delay: 800, damage: 4 },
+    shot: { every: 1900, speed: 115, damage: 3, color: 0x9fe8ff, keepAway: 0, spread: 5 },
+    summon: { kind: 'griffin', count: 2 },
+    blink: 7000,
   },
   duelist: {
     name: 'Cassius', texture: 'npc_cassius', frame: 'down0', walker: true, behavior: 'duelist',
