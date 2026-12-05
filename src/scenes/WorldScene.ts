@@ -6,6 +6,7 @@ import { Enemy, type EnemyKind } from '../entities/Enemy';
 import { Player } from '../entities/Player';
 import { playerGuild } from '../guilds/guilds';
 import { blessings } from '../story/chapter4';
+import { ensurePlayerLook, lookFromMemory } from '../art/playerLook';
 import { GEAR_BY_ID, ITEMS, rollLoot } from '../items/items';
 import { resetTechnique, useTechnique } from '../guilds/techniques';
 import { SpellCaster, type HitOptions } from '../magic/SpellCaster';
@@ -195,6 +196,7 @@ export class WorldScene extends Phaser.Scene {
     // --- player
     this.physics.world.setBounds(0, 0, worldW, worldH);
     const entry = map.entries[data.entry ?? ''] ?? Object.values(map.entries)[0];
+    ensurePlayerLook(this, lookFromMemory(memory));
     this.player = new Player(this, entry.x, entry.y);
     this.physics.add.collider(this.player, this.ground);
     this.physics.add.collider(this.player, this.solids);
@@ -425,6 +427,10 @@ export class WorldScene extends Phaser.Scene {
         });
         return;
       }
+      if (name === 'wardrobe') {
+        this.afterDialogue.push(() => this.openWardrobe());
+        return;
+      }
       if (name === 'travel-menu') {
         this.afterDialogue.push(() => this.game.events.emit('open-travel', this.mapId));
         return;
@@ -438,6 +444,17 @@ export class WorldScene extends Phaser.Scene {
       if (!busy) this.nextTalkAt = this.time.now + 300;
     };
     const onSaveRequest = () => this.saveGame();
+    const onLook = () => {
+      // the hero's textures are drawn again: point the sprite at the new ones
+      const key = this.player.texture.key;
+      ensurePlayerLook(this, lookFromMemory(memory));
+      this.player.anims.stop();
+      this.player.setTexture(key, 'down0');
+      this.player.busy = false;
+      this.nextTalkAt = this.time.now + 400;
+      this.levelSparks.explode(16, this.player.x, this.player.y);
+      this.saveGame();
+    };
     const onSelectSpell = (id: SpellId) => this.player.select(id);
     const onTravel = (map: MapId) => this.goTo(map, 'waystone');
     const onGear = (id: string) => {
@@ -462,6 +479,7 @@ export class WorldScene extends Phaser.Scene {
     ev.on('request-save', onSaveRequest);
     ev.on('gear-crafted', onGear);
     ev.on('travel-to', onTravel);
+    ev.on('look-changed', onLook);
     ev.on('select-spell', onSelectSpell);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       ev.off('dialogue-close', onClose);
@@ -472,6 +490,7 @@ export class WorldScene extends Phaser.Scene {
       ev.off('request-save', onSaveRequest);
       ev.off('gear-crafted', onGear);
       ev.off('travel-to', onTravel);
+      ev.off('look-changed', onLook);
       ev.off('select-spell', onSelectSpell);
     });
   }
@@ -767,6 +786,14 @@ You need to be level ${exit.minLevel}.`;
       const carry = this.player.toSave();
       this.scene.restart({ map, entry, carry, toast } satisfies WorldData);
     });
+  }
+
+/** The mirror: open the character creator over the paused world. */
+  private openWardrobe(): void {
+    this.player.busy = true;
+    this.scene.sleep('UI');
+    this.scene.launch('Creator', { mode: 'mirror' });
+    this.scene.pause();
   }
 
   private playCutscene(cards: string[], after?: () => void): void {

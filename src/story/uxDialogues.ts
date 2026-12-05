@@ -28,6 +28,22 @@ function waystone(map: string, name: string): Conversation {
   };
 }
 
-export const UX_CONVERSATIONS: Record<string, Conversation> = Object.fromEntries(
-  WAYSTONES.map((w) => [`waystone_${w.map}`, waystone(w.map, w.name)]),
-);
+const mirror: Conversation = {
+  npc: 'mirror',
+  name: 'Mirror',
+  start: () => 'look',
+  nodes: {
+    look: {
+      text: 'A tall mirror in a carved wooden frame. Your reflection looks back at you.',
+      choices: [
+        { text: 'Change my look.', run: (_m, api) => api.event('wardrobe') },
+        { text: 'Not now.' },
+      ],
+    },
+  },
+};
+
+export const UX_CONVERSATIONS: Record<string, Conversation> = {
+  ...Object.fromEntries(WAYSTONES.map((w) => [`waystone_${w.map}`, waystone(w.map, w.name)])),
+  mirror,
+};

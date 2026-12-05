@@ -4,6 +4,19 @@ import { disc, rect } from './textures';
 /** Art for comfort features: waystones, the objective arrow and marker, touch buttons. */
 
 export function createUxTextures(scene: Phaser.Scene): void {
+  // a standing mirror
+  const mi = scene.textures.createCanvas('mirror', 18, 30)!;
+  const c = mi.getContext();
+  disc(c, 9, 28, 8, 2, 'rgba(0,0,0,0.3)');
+  rect(c, 7, 22, 4, 6, '#6b4423');
+  rect(c, 3, 27, 12, 2, '#6b4423');
+  disc(c, 9, 11, 8, 11, '#8a5a3a');
+  disc(c, 9, 11, 6, 9, '#9fd3f0');
+  rect(c, 5, 5, 2, 8, '#e8f6ff');
+  rect(c, 8, 4, 1, 4, '#e8f6ff');
+  rect(c, 8, 0, 2, 2, '#c9a64a');
+  mi.refresh();
+
   // waystone: dormant / active (glowing blue rune)
   const ws = scene.textures.createCanvas('waystone', 32, 30)!;
   const w = ws.getContext();

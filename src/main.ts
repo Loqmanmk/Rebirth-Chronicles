@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { sound } from './audio/sound';
 import { BootScene } from './scenes/BootScene';
 import { CutsceneScene } from './scenes/CutsceneScene';
+import { CreatorScene } from './scenes/CreatorScene';
 import { TitleScene } from './scenes/TitleScene';
 import { UIScene } from './scenes/UIScene';
 import { WorldScene } from './scenes/WorldScene';
@@ -23,7 +24,7 @@ const game = new Phaser.Game({
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [BootScene, TitleScene, WorldScene, UIScene, CutsceneScene],
+  scene: [BootScene, TitleScene, WorldScene, UIScene, CutsceneScene, CreatorScene],
 });
 
 // Handy for debugging from the browser console.

@@ -7,6 +7,7 @@ import { GUILD_BY_ID, playerGuild, rankName } from '../guilds/guilds';
 import { currentChapter } from '../story/chapters';
 import { CONVERSATIONS } from '../story/dialogues';
 import { memory } from '../story/memory';
+import { heroName } from '../art/playerLook';
 import { DialogueBox } from '../ui/DialogueBox';
 import { CraftPanel, InventoryPanel } from '../ui/BagPanels';
 import { PauseMenu } from '../ui/PauseMenu';
@@ -349,6 +350,9 @@ export class UIScene extends Phaser.Scene {
     this.travel = new TravelPanel(this, (map) => this.game.events.emit('travel-to', map));
     const openTravel = (map: MapId) => this.travel.show(map);
     this.game.events.on('open-travel', openTravel);
+    const onLook = () => this.drawProgress();
+    this.game.events.on('look-changed', onLook);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('look-changed', onLook));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('open-travel', openTravel));
 
     // Tab: the world map
@@ -525,7 +529,7 @@ export class UIScene extends Phaser.Scene {
     const stats: Stats | undefined = r.get('stats');
 
     this.infoLabel.setText(
-      this.place.location + '\n' + this.place.region + '  ·  Age ' + r.get('age') + ' (' + r.get('stage') + ')',
+      this.place.location + '\n' + heroName(memory) + '  ·  Age ' + r.get('age') + ' (' + r.get('stage') + ')',
     );
     this.levelLabel.setText('Lv ' + level);
     this.xpFill.width = xpNext > 0 ? MANA_BAR_W * Phaser.Math.Clamp(xp / xpNext, 0, 1) : MANA_BAR_W;
@@ -533,7 +537,7 @@ export class UIScene extends Phaser.Scene {
     if (!stats) return;
     this.statsText.setText(
       [
-        'Level ' + level + '  ·  ' + r.get('stage'),
+        heroName(memory) + '  ·  Level ' + level + '  ·  ' + r.get('stage'),
         'Age: ' + r.get('age'),
         'XP: ' + (xpNext > 0 ? xp + ' / ' + xpNext : 'MAX'),
         'Hearts: ' + stats.maxHp,

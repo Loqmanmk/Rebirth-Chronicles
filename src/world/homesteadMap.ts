@@ -61,6 +61,7 @@ export function buildHomestead(): WorldMap {
     objects: k.objects,
     npcs: [
       { id: 'hobb', key: 'npc_hobb', ...k.at(24, 13) },
+      { id: 'mirror', key: 'mirror', ...k.at(12, 12), static: true, solid: { w: 12, h: 5 }, showIf: 'home1' },
       { id: 'homedoor', key: 'sign', ...k.at(18, 12), static: true, solid: { w: 6, h: 4 }, showIf: 'home1' },
       { id: 'bench', key: 'workbench', ...k.at(23, 11), static: true, solid: { w: 24, h: 6 }, showIf: 'home2' },
       { id: 'pip', key: 'npc_pip', ...k.at(11, 22), showIf: 'appr_pip' },

@@ -114,6 +114,8 @@ export function buildVillage(): WorldMap {
   npc('npc_father', 20, 11);
   npc('npc_elder', 33, 20);
   npc('npc_villager', 41, 24);
+  // a mirror outside your home, to change your look
+  npcs.push({ id: 'mirror', key: 'mirror', ...at(10, 14), static: true, solid: { w: 12, h: 5 } });
   // the Master years: a kid who wants to be your apprentice
   npcs.push({ id: 'pip', key: 'npc_pip', ...at(27, 25), showIf: 'gameComplete', hideIf: 'appr_pip' });
 

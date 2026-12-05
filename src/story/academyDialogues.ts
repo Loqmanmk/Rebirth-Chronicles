@@ -1,4 +1,5 @@
 import type { Conversation } from './dialogue';
+import { heroName } from '../art/playerLook';
 
 /** Conversations of chapter 2: the people of the Academy, and things in the Undercroft. */
 
@@ -18,7 +19,7 @@ const headmistress: Conversation = {
   },
   nodes: {
     welcome: {
-      text: 'So you are the child from Willowbrook. Elder Maren wrote that five shrines answered you at five years old.',
+      text: (m) => `So you are ${heroName(m)}, the child from Willowbrook. Elder Maren wrote that five shrines answered you at five years old.`,
       next: 'welcome2',
     },
     welcome2: {
@@ -296,7 +297,7 @@ const lyra: Conversation = {
       text: '...Sorry, I am reading. Are you a new student? You should see the Headmistress first.',
     },
     first: {
-      text: 'Oh! You must be the new student. I am Lyra. Lyra Fen. The Headmistress said we would study together.',
+      text: (m) => `Oh! You must be ${heroName(m)}, the new student. I am Lyra. Lyra Fen. The Headmistress said we would study together.`,
       next: 'first2',
     },
     first2: {
@@ -380,7 +381,7 @@ const cassius: Conversation = {
       text: 'Out of the way, villager. This courtyard is for students.',
     },
     challenge: {
-      text: 'So you are the village prodigy everyone whispers about. Five shrines at five years old? Please.',
+      text: (m) => `So you are ${heroName(m)}, the village prodigy everyone whispers about. Five shrines at five years old? Please.`,
       next: 'challenge2',
     },
     challenge2: {

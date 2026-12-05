@@ -1,13 +1,24 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { driftingLights } from '../art/titleArt';
-import { INTRO_CARDS } from '../story/chapter1';
 import { PRESETS, applyPreset } from '../dev/presets';
+import {
+  account,
+  flushUpload,
+  initAccount,
+  onlineAvailable,
+  playAsGuest,
+  signInWithGoogle,
+  signOutAccount,
+} from '../online/account';
 import { memory } from '../story/memory';
 import { ageForLevel, stageForLevel } from '../systems/progression';
 import { clearSave, readSave } from '../systems/save';
 
 const FONT = 'Georgia, "Times New Roman", serif';
+
+/** the saved sign-in is looked up once, when the game opens */
+let accountChecked = false;
 
 interface MenuItem {
   label: string;
@@ -23,6 +34,7 @@ export class TitleScene extends Phaser.Scene {
   private band!: Phaser.GameObjects.Rectangle;
   private heading!: Phaser.GameObjects.Text;
   private subheading!: Phaser.GameObjects.Text;
+  private who!: Phaser.GameObjects.Text;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
 
   constructor() {
@@ -90,32 +102,133 @@ export class TitleScene extends Phaser.Scene {
     >;
     this.input.keyboard!.on('keydown', (e: KeyboardEvent) => this.onKey(e.code));
 
-    this.showMainMenu();
+    // who is playing, top right
+    this.who = this.add
+      .text(width - 18, 16, '', { fontFamily: FONT, fontSize: '15px', color: '#c9c0d8', align: 'right' })
+      .setOrigin(1, 0)
+      .setShadow(0, 2, '#07061a', 4, true, true);
+
+    if (accountChecked) {
+      void flushUpload(); // back from a game: send the last save online now
+      this.afterAccount();
+    } else {
+      this.setMenu([], 'Loading...');
+      initAccount().then(() => {
+        accountChecked = true;
+        if (this.sys.isActive()) this.afterAccount();
+      });
+    }
     sound.music('title');
     this.cameras.main.fadeIn(600, 0, 0, 0);
   }
 
+  /** Choose an account first, then the usual menu. */
+  private afterAccount(): void {
+    this.drawWho();
+    if (account().kind === 'none') this.showAccountMenu();
+    else this.showMainMenu();
+  }
+
+  private drawWho(): void {
+    const a = account();
+    this.who.setText(
+      a.kind === 'google' ? `Signed in as ${a.name}
+${a.email ?? 'Google account'}` : a.kind === 'guest' ? 'Playing as a guest' : '',
+    );
+  }
+
+  private showAccountMenu(message?: string): void {
+    this.drawWho();
+    const a = account();
+    const google: MenuItem = {
+      label: onlineAvailable ? 'Sign in with Google' : 'Sign in with Google (not set up yet)',
+      action: () => this.googleSignIn(),
+    };
+    if (a.kind === 'guest') {
+      this.setMenu(
+        [google, { label: 'Back', action: () => this.showMainMenu() }],
+        message ?? 'Sign in to keep your adventure online and play it on any device.',
+      );
+    } else if (a.kind === 'google') {
+      this.setMenu(
+        [
+          { label: 'Sign out', action: () => this.signOut() },
+          { label: 'Back', action: () => this.showMainMenu() },
+        ],
+        message ?? 'Your adventure is saved online with your Google account.',
+      );
+    } else {
+      this.setMenu(
+        [
+          google,
+          {
+            label: 'Play as a guest',
+            action: () => {
+              playAsGuest();
+              this.afterAccount();
+            },
+          },
+        ],
+        message ?? 'Google keeps your save online.  A guest save stays in this browser.',
+      );
+    }
+  }
+
+  private googleSignIn(): void {
+    if (!onlineAvailable) {
+      this.showAccountMenu('Google sign-in needs the Firebase settings first (see README).');
+      return;
+    }
+    this.setMenu([], 'Opening the Google window...');
+    signInWithGoogle()
+      .then(() => {
+        if (!this.sys.isActive()) return;
+        sound.sfx('confirm');
+        this.afterAccount();
+      })
+      .catch((err: Error) => {
+        if (this.sys.isActive()) this.showAccountMenu(err.message);
+      });
+  }
+
+  private signOut(): void {
+    this.setMenu([], 'Signing out...');
+    signOutAccount().then(() => {
+      if (this.sys.isActive()) this.afterAccount();
+    });
+  }
+
+  private accountItem(): MenuItem {
+    const a = account();
+    return {
+      label: a.kind === 'google' ? 'Account: ' + a.name : 'Account: guest',
+      action: () => this.showAccountMenu(),
+    };
+  }
+
   private showMainMenu(): void {
+    this.drawWho();
     const save = readSave();
     if (save) {
       const { level } = save.player;
       this.setMenu(
         [
           {
-            label: `Continue   (Level ${level}, age ${ageForLevel(level)}, ${stageForLevel(level)})`,
+            label: `Continue:  ${typeof save.memory.flags.heroName === 'string' ? save.memory.flags.heroName + ', ' : ''}level ${level}, age ${ageForLevel(level)} (${stageForLevel(level)})`,
             action: () => {
               memory.load(save.memory);
               this.startGame(true);
             },
           },
           { label: 'New Game', action: () => this.showEraseMenu() },
+          this.accountItem(),
           ...this.devItems(),
         ],
         'Up / Down to choose,  Enter to confirm',
       );
     } else {
       this.setMenu(
-        [{ label: 'New Game', action: () => this.newGame() }, ...this.devItems()],
+        [{ label: 'New Game', action: () => this.newGame() }, this.accountItem(), ...this.devItems()],
         'Press Enter to begin your second life',
       );
     }
@@ -168,11 +281,8 @@ export class TitleScene extends Phaser.Scene {
       if (load) {
         this.scene.start('World', { load: true });
       } else {
-        // a new life starts with the story of how the old one ended
-        this.scene.start('Cutscene', {
-          cards: INTRO_CARDS,
-          next: { key: 'World', data: { load: false } },
-        });
+        // choose who you will be, then the story begins
+        this.scene.start('Creator', { mode: 'new' });
       }
     });
   }
@@ -184,9 +294,11 @@ export class TitleScene extends Phaser.Scene {
     this.selected = 0;
     this.note.setText(note);
     // the long test list uses small rows over most of the screen
-    const top = compact ? 104 : height * 0.58 - (items.length > 2 ? 22 : 0);
-    const step = compact ? 29 : 44;
-    this.band.setPosition(width / 2, compact ? height / 2 + 8 : height * 0.63).setSize(compact ? 640 : 520, compact ? 390 : items.length > 2 ? 190 : 150);
+    const n = Math.max(items.length, 1);
+    const step = compact ? 29 : n > 3 ? 40 : 44;
+    const top = compact ? 104 : height * 0.6 - ((n - 1) * step) / 2;
+    if (compact) this.band.setPosition(width / 2, height / 2 + 8).setSize(640, 390);
+    else this.band.setPosition(width / 2, top + ((n - 1) * step) / 2).setSize(560, (n - 1) * step + 76);
     this.band.setOrigin(0.5);
     // the long test list needs the whole screen
     this.heading.setVisible(!compact);

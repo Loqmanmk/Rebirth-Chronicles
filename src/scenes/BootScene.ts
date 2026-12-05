@@ -7,6 +7,7 @@ import { createMasterTextures } from '../art/masterArt';
 import { makeShadow } from '../art/terrain';
 import { createBackgrounds } from '../art/titleArt';
 import { createUxTextures } from '../art/uxArt';
+import { DEFAULT_LOOK, ensurePlayerLook } from '../art/playerLook';
 import { createAllTextures } from '../art/textures';
 
 /** Prepares all textures and animations, then opens the title screen. */
@@ -25,6 +26,7 @@ export class BootScene extends Phaser.Scene {
     makeShadow(this);
     createBackgrounds(this);
     createUxTextures(this);
+    ensurePlayerLook(this, DEFAULT_LOOK);
     this.scene.start('Title');
   }
 }

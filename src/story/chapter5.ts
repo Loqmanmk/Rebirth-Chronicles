@@ -1,5 +1,6 @@
 import { GUILD_BY_ID, playerGuild } from '../guilds/guilds';
 import type { Memory } from './memory';
+import { heroName } from '../art/playerLook';
 
 /** Chapter 5: the Abyss, Subject 01, and the end of the story. */
 
@@ -69,7 +70,7 @@ export function endingCards(m: Memory, ending: Ending): string[] {
     cards.push('Lyra never asked what happened in the Abyss.\nBut she looks at you differently now, like someone who knows.');
   }
 
-  cards.push('THE END\n\nRebirth Chronicles');
+  cards.push(`THE END\n\nThe second life of ${heroName(m)}`);
   cards.push('Your second life is not over.\nThe Master years are coming: a home of your own, apprentices, and the sky islands of Sky Haven.');
   return cards;
 }

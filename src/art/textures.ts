@@ -436,6 +436,71 @@ export const CHARACTER_FRAMES = [
   'side0', 'sideA', 'sideB',
 ] as const;
 
+/** Hair styles the player can choose (0 is the default short hair). */
+export const HAIR_STYLES = ['Short', 'Long', 'Ponytail', 'Spiky'] as const;
+
+/** Draw a hair style over the base sprite, then outline the new hair. */
+function styleHair(rows: string[], dir: 'down' | 'up' | 'side', style: number, adult: boolean): string[] {
+  if (!style) return rows;
+  const g = rows.map((r) => r.split(''));
+  /** put hair here, but only over empty space or outline (unless `any`) */
+  const put = (x: number, y: number, c = 'h', any = false) => {
+    if (!g[y] || x < 0 || x > 15) return;
+    if (any || g[y][x] === '.' || g[y][x] === 'o') g[y][x] = c;
+  };
+  const bottom = adult ? 11 : 10;
+
+  if (style === 1) {
+    // long: down to the shoulders, or down the back
+    if (dir === 'down') {
+      for (let y = 5; y <= bottom; y++) {
+        put(3, y);
+        put(12, y);
+      }
+    } else if (dir === 'up') {
+      for (let y = 7; y <= bottom; y++) for (let x = 4; x <= 11; x++) put(x, y, 'h', true);
+    } else {
+      for (let y = 5; y <= bottom; y++) {
+        put(3, y);
+        put(4, y);
+      }
+    }
+  }
+  if (style === 2) {
+    // ponytail: a knot on top, a tail behind
+    if (dir === 'side') {
+      for (const [x, y] of [[2, 3], [1, 4], [2, 4], [1, 5], [2, 5], [1, 6], [2, 7]]) put(x, y);
+    } else if (dir === 'up') {
+      for (let y = 7; y <= bottom - 1; y++) {
+        put(7, y, 'h', true);
+        put(8, y, 'h', true);
+      }
+    } else {
+      put(7, 0, 'h');
+      put(8, 0, 'H');
+    }
+  }
+  if (style === 3) {
+    // spiky
+    for (const x of dir === 'side' ? [5, 7, 9, 11] : [4, 6, 9, 11]) {
+      put(x, 0);
+      put(x, 1, 'h', true);
+    }
+  }
+
+  // outline the new hair
+  const outline: [number, number][] = [];
+  g.forEach((row, y) =>
+    row.forEach((c, x) => {
+      if (c !== '.') return;
+      const near = [g[y - 1]?.[x], g[y + 1]?.[x], row[x - 1], row[x + 1]];
+      if (near.some((n) => n === 'h' || n === 'H')) outline.push([x, y]);
+    }),
+  );
+  for (const [x, y] of outline) g[y][x] = 'o';
+  return g.map((r) => r.join(''));
+}
+
 function characterRows(dir: 'down' | 'up' | 'side', step: '0' | 'A' | 'B', adult: boolean): string[] {
   const head = dir === 'down' ? HEAD_DOWN : dir === 'up' ? HEAD_UP : HEAD_SIDE;
   const b = dir === 'side' ? BODY_SIDE : BODY_FRONT;
@@ -450,6 +515,7 @@ export function makeCharacter(
   key: string,
   palette: CharacterPalette,
   adult = false,
+  hairStyle = 0,
 ): void {
   const colors: Record<string, string> = {
     o: OUTLINE,
@@ -474,7 +540,7 @@ export function makeCharacter(
   CHARACTER_FRAMES.forEach((frame, i) => {
     const dir = frame.slice(0, -1) as 'down' | 'up' | 'side';
     const step = frame.slice(-1) as '0' | 'A' | 'B';
-    const rows = characterRows(dir, step, adult);
+    const rows = styleHair(characterRows(dir, step, adult), dir, hairStyle, adult);
     if (rows.length !== height) console.warn(`Sprite ${key} ${frame} has ${rows.length} rows`);
     rows.forEach((row, y) => {
       if (row.length !== 16) console.warn(`Sprite row has wrong length: "${row}"`);

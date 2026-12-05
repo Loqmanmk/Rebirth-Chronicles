@@ -1,5 +1,6 @@
 import { ACADEMY_CONVERSATIONS } from './academyDialogues';
 import type { Conversation } from './dialogue';
+import { heroName } from '../art/playerLook';
 import { GUILD_CONVERSATIONS } from './guildDialogues';
 import { WILD_CONVERSATIONS } from './wildDialogues';
 import { ABYSS_CONVERSATIONS } from './abyssDialogues';
@@ -27,7 +28,7 @@ const mother: Conversation = {
   },
   nodes: {
     first: {
-      text: 'There you are, little one. Staring at the sky again? Sometimes you look at me with such old eyes...',
+      text: (m) => `There you are, ${heroName(m)}. Staring at the sky again? Sometimes you look at me with such old eyes...`,
       run: (m) => m.set('motherMet'),
       choices: [
         { text: 'I love you, Mama.', next: 'love', run: (m) => m.like('mother', 2) },

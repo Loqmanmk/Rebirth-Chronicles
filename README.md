@@ -14,6 +14,13 @@ npm run dev
 
 Then open http://localhost:5173
 
+## Accounts
+
+The title screen asks who is playing: **Sign in with Google** (the save is also kept online
+and follows you to any device) or **Play as a guest** (the save stays in this browser).
+Google sign-in needs a free Firebase project: see [ONLINE_SETUP.md](ONLINE_SETUP.md).
+Without it the game works as guest only.
+
 ## Controls
 
 - Move: arrow keys, WASD or ZQSD
@@ -51,6 +58,9 @@ point of the story (with the right level, spells, guild and items). It is not in
 - [x] Step 12 — The Master Years: materials and gold, crafting 12 pieces of gear, your Homestead, 3 apprentices, Sky Haven and the Stormwyrm
 - [x] Step 13 A — Art polish: detailed characters, terrain edges, animated water and lava, shadows, damage numbers, painted title screen, HUD panels, pause menu
 - [x] Step 13 A+ — Test menu, objective arrow and world map, waystones (fast travel), touch controls
+- [x] Character creator: name, 4 hair styles, hair colour, skin, outfit, trousers (change it later at a mirror)
+- [x] Accounts: sign in with Google or play as a guest, online saves (Firebase)
+- [ ] 3D test: Willowbrook in 3D
 - [ ] Step 13 B — Publishing the game online
 
 ## Project structure
@@ -67,6 +77,7 @@ src/
   art/masterArt.ts     items, homestead, Sky Haven, apprentices
   art/terrain.ts       ground edges, animated tiles, shadows
   art/titleArt.ts      painted title and cutscene backgrounds
+  art/playerLook.ts    the hero's look (colours, hair) and name
   items/items.ts       materials, loot, equipment and recipes
   world/               maps: village, academy, undercroft, lunaris, destiny, crossroads, eldra, drake, abyss, homestead, skyhaven
   guilds/              the 7 guilds, techniques, Trial of Destiny scoring, missions
@@ -76,7 +87,8 @@ src/
   minigames/           target practice, meditation
   magic/               spell list and spell effects
   systems/progression.ts  levels, ages, stats
-  systems/save.ts      save and load (browser storage)
+  systems/save.ts      save and load (browser storage, one slot per account)
+  online/account.ts    Google sign-in, guest play, online saves (Firebase)
   story/               memory, conversations, objectives and events of each chapter
   ui/DialogueBox.ts    the talking window
   ui/BagPanels.ts      the bag (I) and the workbench
@@ -86,5 +98,5 @@ src/
   ui/TravelPanel.ts    waystone travel
   ui/TouchControls.ts  joystick and buttons for touch screens
   dev/presets.ts       the test menu (development only)
-  scenes/              Boot, Title, Cutscene, World (any map), UI
+  scenes/              Boot, Title, Creator, Cutscene, World (any map), UI
 ```
