@@ -13,6 +13,7 @@ import {
 } from '../online/account';
 import { memory } from '../story/memory';
 import { ageForLevel, stageForLevel } from '../systems/progression';
+import { heroName, lookFromMemory } from '../art/playerLook';
 import { clearSave, readSave } from '../systems/save';
 
 const FONT = 'Georgia, "Times New Roman", serif';
@@ -222,19 +223,59 @@ ${a.email ?? 'Google account'}` : a.kind === 'guest' ? 'Playing as a guest' : ''
           },
           { label: 'New Game', action: () => this.showEraseMenu() },
           this.accountItem(),
+          this.item3D(),
           ...this.devItems(),
         ],
         'Up / Down to choose,  Enter to confirm',
       );
     } else {
       this.setMenu(
-        [{ label: 'New Game', action: () => this.newGame() }, this.accountItem(), ...this.devItems()],
+        [{ label: 'New Game', action: () => this.newGame() }, this.accountItem(), this.item3D(), ...this.devItems()],
         'Press Enter to begin your second life',
       );
     }
   }
 
-/** "Test menu" appears only with npm run dev, never in the published game. */
+/** The 3D test of Willowbrook (Three.js). It is only downloaded when chosen. */
+  private item3D(): MenuItem {
+    return { label: 'New: Willowbrook in 3D (test)', action: () => this.start3D() };
+  }
+
+  private start3D(): void {
+    this.items = []; // ignore key presses while the 3D test runs
+    this.setMenu([], 'Loading the 3D village...');
+    const save = readSave();
+    if (save) memory.load(save.memory);
+    else memory.reset();
+    const look = lookFromMemory(memory);
+    const name = heroName(memory);
+    const stage = stageForLevel(save?.player.level ?? 1);
+    import('../three/village3d')
+      .then(({ startVillage3D }) => {
+        this.input.keyboard!.enabled = false;
+        this.game.canvas.style.visibility = 'hidden';
+        this.game.loop.sleep();
+        sound.music('village');
+        startVillage3D({
+          look,
+          name,
+          stage,
+          onExit: () => {
+            this.game.canvas.style.visibility = 'visible';
+            this.game.loop.wake();
+            this.input.keyboard!.enabled = true;
+            this.scene.restart();
+          },
+        });
+      })
+      .catch((err) => {
+        console.error(err);
+        this.showMainMenu();
+        this.note.setText('The 3D village could not start on this device.');
+      });
+  }
+
+  /** "Test menu" appears only with npm run dev, never in the published game. */
   private devItems(): MenuItem[] {
     if (!import.meta.env.DEV) return [];
     return [{ label: 'Test menu (dev only)', action: () => this.showTestMenu() }];

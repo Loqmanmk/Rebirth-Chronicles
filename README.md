@@ -4,6 +4,7 @@ An original 2D action RPG about being reborn in the fantasy world of Aetheria
 and growing up there: child, teen, adult, master.
 
 Built with TypeScript + [Phaser 3](https://phaser.io) + Vite.
+The 3D test of Willowbrook uses [Three.js](https://threejs.org).
 
 ## Run the game
 
@@ -60,7 +61,7 @@ point of the story (with the right level, spells, guild and items). It is not in
 - [x] Step 13 A+ — Test menu, objective arrow and world map, waystones (fast travel), touch controls
 - [x] Character creator: name, 4 hair styles, hair colour, skin, outfit, trousers (change it later at a mirror)
 - [x] Accounts: sign in with Google or play as a guest, online saves (Firebase)
-- [ ] 3D test: Willowbrook in 3D
+- [x] 3D test: Willowbrook in 3D (title screen, "New: Willowbrook in 3D (test)"), made with Three.js
 - [ ] Step 13 B — Publishing the game online
 
 ## Project structure
@@ -89,6 +90,8 @@ src/
   systems/progression.ts  levels, ages, stats
   systems/save.ts      save and load (browser storage, one slot per account)
   online/account.ts    Google sign-in, guest play, online saves (Firebase)
+  three/models.ts      3D test: low-poly models built in code (hero, villagers, houses, trees...)
+  three/village3d.ts   3D test: Willowbrook in 3D (walk, talk, fight slimes)
   story/               memory, conversations, objectives and events of each chapter
   ui/DialogueBox.ts    the talking window
   ui/BagPanels.ts      the bag (I) and the workbench
