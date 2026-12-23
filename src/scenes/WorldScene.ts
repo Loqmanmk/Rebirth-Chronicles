@@ -22,6 +22,7 @@ import { currentTarget } from '../story/targets';
 import { ObjectiveMarker } from '../ui/ObjectiveMarker';
 import { World3D, use3D } from '../three/World3D';
 import { advanceClock, clockNow, currentEvent, hasSky } from '../systems/clock';
+import { checkProgress, claimLogin, type Reward } from '../systems/achievements';
 import type { MapView } from '../ui/WorldMapPanel';
 import type { Conditional, MapId, MapObject, NpcSpawn, WorldMap } from '../world/types';
 
@@ -33,6 +34,8 @@ const FX_DEPTH = 8500; // above the dungeon darkness
 const LABEL_DEPTH = 9000;
 /** the festival message is shown once per game session */
 let festivalAnnounced = false;
+/** the daily login reward is looked at once per game session */
+let loginChecked = false;
 
 /** What the scene is started with. */
 export interface WorldData {
@@ -118,6 +121,10 @@ export class WorldScene extends Phaser.Scene {
   /** the 3D view of this map (null in the classic 2D view) */
   private world3d: World3D | null = null;
   private nextClockPublish = 0;
+  /** achievements, daily quests and gifts waiting to be shown (one at a time) */
+  private rewards: Reward[] = [];
+  private nextProgressCheck = 0;
+  private nextRewardAt = 0;
 
   constructor() {
     super('World');
@@ -341,6 +348,15 @@ export class WorldScene extends Phaser.Scene {
     sound.music(map.music);
     this.nextMusicCheck = 0;
     this.registry.set('hasSky', hasSky(this.mapId));
+    this.rewards = [];
+    this.nextProgressCheck = this.time.now + 1500;
+    this.nextRewardAt = this.time.now + 2500;
+    if (data.map && !data.load) memory.set('travels', memory.num('travels') + 1);
+    if (!loginChecked) {
+      loginChecked = true;
+      const gift = claimLogin(memory);
+      if (gift) this.rewards.push(gift);
+    }
     this.registry.set('clock', clockNow(memory, this.mapId));
     // festivals (real calendar): say it once per game session
     const festival = currentEvent();
@@ -385,6 +401,7 @@ export class WorldScene extends Phaser.Scene {
       this.objectivePoint = this.findObjectivePoint();
     }
     this.objective.update(p.busy ? null : this.objectivePoint, p);
+    this.updateProgress();
   }
 
 /** Everything the world map panel needs about this map. */
@@ -765,6 +782,7 @@ export class WorldScene extends Phaser.Scene {
     }
 
     p.busy = true;
+    memory.set('talks', memory.num('talks') + 1);
     this.game.events.emit('dialogue-start', near.spawn.id);
   }
 
@@ -917,6 +935,31 @@ You need to be level ${exit.minLevel}.`;
   private ringAt(x: number, y: number, color: number, size: number): void {
     const r = this.add.image(x, y, 'ring').setTint(color).setDepth(FX_DEPTH).setScale(0.1).setAlpha(0.9);
     this.tweens.add({ targets: r, scale: size / 64, alpha: 0, duration: 320, ease: 'Quad.easeOut', onComplete: () => r.destroy() });
+  }
+
+  /** Achievements, daily quests, weather seen... checked every second; rewards shown one by one. */
+  private updateProgress(): void {
+    const now = this.time.now;
+    const p = this.player;
+    if (now >= this.nextProgressCheck) {
+      this.nextProgressCheck = now + 1000;
+      const c = clockNow(memory, this.mapId);
+      if (hasSky(this.mapId)) {
+        if (c.weather === 'snow') memory.set('saw_snow');
+        if (c.weather === 'storm') memory.set('saw_storm');
+        if (c.hour < 1 || c.hour >= 23.5) memory.set('saw_midnight');
+      }
+      this.rewards.push(...checkProgress(memory, { level: p.level, spells: p.known.size, day: c.day }));
+    }
+    if (this.rewards.length && now >= this.nextRewardAt && !p.busy && !p.dead && !this.travelling) {
+      const r = this.rewards.shift()!;
+      this.nextRewardAt = now + 3400;
+      if (r.gold) memory.addItem('gold', r.gold);
+      if (r.xp) this.giveXp(r.xp, p.x, p.y - 10);
+      sound.sfx('quest');
+      this.game.events.emit('toast', r.text);
+      this.registry.set('itemsChanged', Date.now());
+    }
   }
 
   /** Give XP to the player and show a small floating number. */

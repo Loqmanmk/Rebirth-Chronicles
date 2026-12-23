@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { timeLabel, WEATHER_NAMES, type ClockState } from '../systems/clock';
 import { use3D } from '../three/World3D';
+import { ProgressPanel } from '../ui/ProgressPanel';
 import { sound } from '../audio/sound';
 import { SPELLS, SPELL_BY_ID, type SpellId } from '../magic/spells';
 import type { Stats } from '../systems/progression';
@@ -65,6 +66,8 @@ export class UIScene extends Phaser.Scene {
   private weather2d!: Phaser.GameObjects.Particles.ParticleEmitter;
   private weatherShown = '';
   private hudWidth = 0;
+  /** H: achievements and daily quests */
+  private progress!: ProgressPanel;
   private savedNote!: Phaser.GameObjects.Text;
   private questText!: Phaser.GameObjects.Text;
   private chapterText!: Phaser.GameObjects.Text;
@@ -271,7 +274,7 @@ export class UIScene extends Phaser.Scene {
         width / 2,
         height - 118,
         'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R\n' +
-          'Talk: E    Guild: G    Bag: I    Stats: C    Music: M    Sounds: N    Map: Tab    Pause: Esc',
+          'Talk: E    Guild: G    Bag: I    Stats: C    Journey: H    Music: M    Sounds: N    Map: Tab    Pause: Esc',
         {
           fontFamily: FONT,
           fontSize: '14px',
@@ -382,6 +385,20 @@ export class UIScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('look-changed', onLook));
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('open-travel', openTravel));
 
+    // H: achievements, daily quests, login streak
+    this.progress = new ProgressPanel(this, () => {
+      const world = this.scene.get('World') as unknown as { player?: { level: number; known: Set<string> } };
+      const clock = this.registry.get('clock') as ClockState | undefined;
+      return { level: world.player?.level ?? 1, spells: world.player?.known.size ?? 0, day: clock?.day ?? 1 };
+    });
+    this.input.keyboard!.on('keydown-H', () => {
+      if (this.dialogue.isOpen || this.bag.open || this.workbench.open || this.pause.open || this.travel.open || this.worldMap.open) return;
+      this.progress.toggle();
+    });
+    const openProgress = () => this.progress.show();
+    this.game.events.on('open-progress', openProgress);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('open-progress', openProgress));
+
     // Tab: the world map
     this.worldMap = new WorldMapPanel(this);
     this.input.keyboard!.addCapture('TAB');
@@ -403,6 +420,10 @@ export class UIScene extends Phaser.Scene {
     this.pause = new PauseMenu(this, () => this.returnToTitle());
     this.input.keyboard!.on('keydown-ESC', () => {
       if (this.workbench.open) return; // the workbench closes itself
+      if (this.progress.open) {
+        this.progress.close();
+        return;
+      }
       if (this.bag.open) {
         this.bag.close();
         return;

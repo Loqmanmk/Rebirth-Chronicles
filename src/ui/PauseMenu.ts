@@ -14,13 +14,14 @@ const CONTROLS = [
   ['Talk / confirm', 'E'],
   ['Guild technique', 'G'],
   ['Bag', 'I'],
+  ['Achievements and daily quests', 'H'],
   ['Stats', 'C'],
   ['World map', 'Tab'],
   ['Music / sounds on-off', 'M / N'],
   ['Pause menu', 'Esc'],
 ];
 
-type Item = 'resume' | 'music' | 'sfx' | 'arrow' | 'view' | 'controls' | 'title';
+type Item = 'resume' | 'progress' | 'music' | 'sfx' | 'arrow' | 'view' | 'controls' | 'title';
 
 /**
  * Esc: pause the game. Resume, volume levels, the list of controls,
@@ -31,7 +32,7 @@ export class PauseMenu {
   private container: Phaser.GameObjects.Container;
   private controls: Phaser.GameObjects.Container;
   private texts: Phaser.GameObjects.Text[] = [];
-  private items: Item[] = ['resume', 'music', 'sfx', 'arrow', 'view', 'controls', 'title'];
+  private items: Item[] = ['resume', 'progress', 'music', 'sfx', 'arrow', 'view', 'controls', 'title'];
   private selected = 0;
   private showingControls = false;
 
@@ -41,7 +42,7 @@ export class PauseMenu {
   ) {
     const { width, height } = scene.scale;
     const W = 380;
-    const H = 380;
+    const H = 420;
     const dim = scene.add.rectangle(0, 0, width, height, 0x07061a, 0.55).setOrigin(0);
     const bg = scene.add
       .rectangle((width - W) / 2, (height - H) / 2, W, H, 0x1a1420, 0.96)
@@ -73,7 +74,7 @@ export class PauseMenu {
 
     // the controls page
     const cW = 460;
-    const cH = 380;
+    const cH = 410;
     const cBg = scene.add
       .rectangle((width - cW) / 2, (height - cH) / 2, cW, cH, 0x1a1420, 0.98)
       .setOrigin(0)
@@ -120,6 +121,8 @@ export class PauseMenu {
     switch (item) {
       case 'resume':
         return 'Resume';
+      case 'progress':
+        return 'Achievements and daily quests';
       case 'music':
         return `Music:  ◀ ${LEVEL_NAMES[sound.musicLevel]} ▶`;
       case 'sfx':
@@ -190,6 +193,10 @@ export class PauseMenu {
   private confirm(item: Item): void {
     sound.sfx('confirm');
     if (item === 'resume') this.close();
+    else if (item === 'progress') {
+      this.close();
+      this.scene.game.events.emit('open-progress');
+    }
     else if (item === 'music') this.volume('music', sound.musicLevel >= 3 ? -3 : 1);
     else if (item === 'sfx') this.volume('sfx', sound.sfxLevel >= 3 ? -3 : 1);
     else if (item === 'arrow') this.volume('arrow', 1);

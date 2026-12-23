@@ -33,6 +33,7 @@ Without it the game works as guest only.
 - Guild technique: G (after joining a guild)
 - Bag (materials, gold, equipment): I
 - Stats panel: C
+- Achievements and daily quests: H
 - Music on/off: M, sound effects on/off: N
 - World map: Tab
 - Pause menu (volume, objective arrow, 3D / 2D view, controls, save and return to title): Esc
@@ -71,7 +72,7 @@ point of the story (with the right level, spells, guild and items). It is not in
 ### More to make the world alive (and to play with friends)
 
 - [x] Step 14 — Day and night, 4 seasons, weather (rain, storms, snow, fog), Winter Festival and Harvest Night (real calendar)
-- [ ] Step 15 — Achievements, daily quests and a daily login reward
+- [x] Step 15 — 34 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
 - [ ] Step 16 — Friendships: gifts for villagers, hearts, and side missions (a lost pet, letters to deliver...)
 - [ ] Step 17 — A pet companion that follows you and helps in fights
 - [ ] Step 18 — Fishing and cooking
@@ -106,6 +107,8 @@ src/
   systems/progression.ts  levels, ages, stats
   systems/save.ts      save and load (browser storage, one slot per account)
   systems/clock.ts     time of day, seasons, weather, festivals
+  systems/achievements.ts  achievements, daily quests, login reward
+  ui/ProgressPanel.ts  the Your Journey page (H)
   three/sky3d.ts       sky, sun and moon, rain and snow, seasons in 3D
   world/festivals.ts   festival decorations
   online/account.ts    Google sign-in, guest play, online saves (Firebase)
