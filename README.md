@@ -65,7 +65,7 @@ point of the story (with the right level, spells, guild and items). It is not in
 - [x] 3D, part 1: the whole game in 3D (ground, walls, water, lava, houses, trees, 3D characters and slimes; everything else as standing pictures). View 3D / 2D in the pause menu
 - [x] 3D, part 2: 3D models for the buildings and objects of every place (halls, tents, huts, the skyship, gates, fires, crystals...)
 - [x] 3D, part 3: every monster and boss in 3D (they walk, fly, flap, flash when hit and fade when beaten)
-- [ ] 3D, part 4: 3D spell effects
+- [x] 3D, part 4: 3D spell effects (glowing fireballs and water bolts that light up the ground, stone spikes, wind gusts, a column of healing light, glowing monster shots)
 - [ ] Step 13 B — Publishing the game online
 
 ## Project structure

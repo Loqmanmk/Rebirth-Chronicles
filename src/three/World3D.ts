@@ -39,7 +39,7 @@ import { Tile } from '../art/textures';
 export interface WorldLink {
   scene: Phaser.Scene;
   map: WorldMap;
-  player: Phaser.Physics.Arcade.Sprite & { dead: boolean; attackId: number; level: number };
+  player: Phaser.Physics.Arcade.Sprite & { dead: boolean; attackId: number; level: number; hp: number };
   enemies: () => Enemy[];
   npcs: () => { spawn: NpcSpawn; sprite: Phaser.GameObjects.Image }[];
   placed: () => { def: MapObject; image: Phaser.GameObjects.Sprite }[];
@@ -214,6 +214,23 @@ interface MonsterMirror {
   faded: boolean;
   seen: number;
 }
+/** a glowing ball of magic (spells, monster shots, Lyra's bolts) */
+interface OrbMirror {
+  kind: 'orb';
+  group: THREE.Group;
+  core: THREE.Mesh;
+  halo: THREE.Mesh;
+  trail: THREE.Mesh[];
+  history: THREE.Vector3[];
+  color: THREE.Color;
+  seen: number;
+}
+/** an earth spike rising out of the ground */
+interface SpikeMirror {
+  kind: 'spike';
+  mesh: THREE.Mesh;
+  seen: number;
+}
 interface BoardMirror {
   kind: 'board';
   mesh: THREE.Mesh;
@@ -233,7 +250,18 @@ interface FlatMirror {
   mat: THREE.MeshBasicMaterial;
   seen: number;
 }
-type Mirror = CharMirror | SlimeMirror | MonsterMirror | BoardMirror | SpriteMirror | FlatMirror;
+type Mirror = CharMirror | SlimeMirror | MonsterMirror | OrbMirror | SpikeMirror | BoardMirror | SpriteMirror | FlatMirror;
+
+const ORB_GEO = new THREE.IcosahedronGeometry(1, 2);
+const SPIKE_GEO = (() => {
+  const g = new THREE.ConeGeometry(0.5, 1, 5).toNonIndexed();
+  g.translate(0, 0.5, 0);
+  g.computeVertexNormals();
+  return g;
+})();
+const SPIKE_MAT = new THREE.MeshToonMaterial({ color: '#9a7a5a' });
+/** lights that follow the magic closest to the camera (always in the scene, so nothing recompiles) */
+const LIGHTS = 4;
 
 const PLANE = new THREE.PlaneGeometry(1, 1);
 const DISC = new THREE.CircleGeometry(1, 32);
@@ -268,6 +296,10 @@ export class World3D {
   private rayHelper = new THREE.Vector3();
   private disposed = false;
   private enemySet = new Set<Phaser.GameObjects.GameObject>();
+  private magicLights: THREE.PointLight[] = [];
+  private orbsThisFrame: OrbMirror[] = [];
+  /** healing: a column of light and rings rising around the hero */
+  private heal = { group: new THREE.Group(), column: null as THREE.Mesh | null, rings: [] as THREE.Mesh[], t: 0, lastHp: -1 };
 
   constructor(private link: WorldLink) {
     engine ??= new Engine(link.scene.game);
@@ -380,6 +412,27 @@ export class World3D {
       this.scene.add(s);
     }
 
+    {
+      const mat = () => new THREE.MeshBasicMaterial({ color: 0xfff0a0, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+      const column = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 2.4, 20, 1, true), mat());
+      column.position.y = 1.2;
+      this.heal.column = column;
+      this.heal.group.add(column);
+      for (let i = 0; i < 3; i++) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.035, 6, 32), mat());
+        ring.rotation.x = Math.PI / 2;
+        this.heal.rings.push(ring);
+        this.heal.group.add(ring);
+      }
+      this.heal.group.visible = false;
+      this.scene.add(this.heal.group);
+    }
+    for (let i = 0; i < LIGHTS; i++) {
+      const l = new THREE.PointLight(0xffffff, 0, 5, 1.6);
+      this.magicLights.push(l);
+      this.scene.add(l);
+    }
+
     engine.show(true);
   }
 
@@ -432,6 +485,7 @@ export class World3D {
     this.sun.position.set(this.cam.x - 9, 24, this.cam.z + 8);
     this.sun.target.position.set(this.cam.x, 0, this.cam.z);
     this.heroLight?.position.set(px, 1.6, pz + 0.4);
+    this.updateHeal(px, pz, dt);
     // in dark places the fog starts just past the hero, whatever the camera distance
     const fog = this.scene.fog as THREE.Fog;
     if (this.link.map.dark) {
@@ -460,6 +514,7 @@ export class World3D {
     this.enemySet = new Set(this.link.enemies());
     const npcSprites = new Set(this.link.npcs().map((n) => n.sprite as Phaser.GameObjects.GameObject));
     let particleIndex = 0;
+    this.orbsThisFrame = [];
     for (const obj of this.link.scene.children.list) {
       if (this.link.skip.has(obj)) continue;
       const modeled = this.modeled.get(obj);
@@ -492,6 +547,8 @@ export class World3D {
         if (CHARACTER_STYLES[key]) this.mirrorCharacter(obj, obj === p, dt);
         else if (this.enemySet.has(obj) && ((obj as Enemy).kind === 'slime' || (obj as Enemy).kind === 'king')) this.mirrorSlime(obj as Enemy, dt);
         else if (this.enemySet.has(obj) && this.mirrorMonster(obj as Enemy, dt)) continue;
+        else if (key === 'orb') this.mirrorOrb(obj);
+        else if (key === 'spike') this.mirrorSpike(obj);
         else if (FLAT_KEYS.has(key)) this.mirrorFlat(obj);
         else if (this.enemySet.has(obj)) this.mirrorBoard(obj, FLYERS.has((obj as Enemy).kind) ? 0.7 : 0, true);
         else if (obj.originY >= 0.9 || npcSprites.has(obj)) this.mirrorBoard(obj, 0, false);
@@ -499,6 +556,17 @@ export class World3D {
       }
     }
     for (let i = particleIndex; i < this.particles.length; i++) this.particles[i].visible = false;
+    // the lights go to the magic closest to the camera
+    const cp = this.camera.position;
+    this.orbsThisFrame.sort((a, b) => a.group.position.distanceToSquared(cp) - b.group.position.distanceToSquared(cp));
+    this.magicLights.forEach((l, i) => {
+      const o = this.orbsThisFrame[i];
+      if (o) {
+        l.position.copy(o.group.position);
+        l.color.copy(o.color);
+        l.intensity = 4;
+      } else l.intensity = 0;
+    });
 
     // remove what disappeared
     for (const [obj, m] of this.mirrors) {
@@ -527,6 +595,10 @@ export class World3D {
   private hide(m: Mirror): void {
     if (m.kind === 'char') m.rig.root.visible = false;
     else if (m.kind === 'monster') m.rig.root.visible = false;
+    else if (m.kind === 'orb') {
+      m.group.visible = false;
+      m.trail.forEach((t) => (t.visible = false));
+    } else if (m.kind === 'spike') m.mesh.visible = false;
     else if (m.kind === 'slime') m.root.visible = false;
     else if (m.kind === 'board') m.mesh.visible = false;
     else if (m.kind === 'sprite') m.sprite.visible = false;
@@ -535,6 +607,10 @@ export class World3D {
 
   private remove(m: Mirror): void {
     if (m.kind === 'char') this.scene.remove(m.rig.root);
+    else if (m.kind === 'orb') {
+      this.scene.remove(m.group, ...m.trail);
+      [m.core, m.halo, ...m.trail].forEach((x) => (x.material as THREE.Material).dispose());
+    } else if (m.kind === 'spike') this.scene.remove(m.mesh);
     else if (m.kind === 'monster') {
       this.scene.remove(m.rig.root);
       m.rig.mats.forEach((mat) => mat.dispose());
@@ -716,6 +792,97 @@ export class World3D {
     return true;
   }
 
+  // ---------------------------------------------------------------- magic
+
+  private updateHeal(px: number, pz: number, dt: number): void {
+    const h = this.heal;
+    const hp = this.link.player.hp;
+    if (h.lastHp >= 0 && hp > h.lastHp && !this.link.player.dead) h.t = 0.9;
+    h.lastHp = hp;
+    if (h.t <= 0) {
+      h.group.visible = false;
+      return;
+    }
+    h.t -= dt;
+    const k = 1 - Math.max(0, h.t) / 0.9; // 0 -> 1
+    h.group.visible = true;
+    h.group.position.set(px, 0, pz);
+    (h.column!.material as THREE.MeshBasicMaterial).opacity = Math.sin(k * Math.PI) * 0.35;
+    h.column!.scale.set(1 - k * 0.3, 0.4 + k * 0.6, 1 - k * 0.3);
+    h.rings.forEach((r, i) => {
+      const rk = Math.min(1, Math.max(0, k * 1.4 - i * 0.2));
+      r.position.y = 0.1 + rk * 2.2;
+      r.scale.setScalar(1 - rk * 0.4);
+      (r.material as THREE.MeshBasicMaterial).opacity = Math.sin(rk * Math.PI) * 0.9;
+    });
+  }
+
+  /** Fireballs, water bolts, monster shots: a glowing ball with a halo and a trail, lighting the ground. */
+  private mirrorOrb(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite): void {
+    let m = this.mirrors.get(obj) as OrbMirror | undefined;
+    const color = new THREE.Color(obj.tintTopLeft === 0xffffff ? 0xfff4a0 : obj.tintTopLeft);
+    const glowing = (r: number, opacity: number, c: THREE.Color) => {
+      const mesh = new THREE.Mesh(
+        ORB_GEO,
+        new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity, depthWrite: false, blending: THREE.AdditiveBlending }),
+      );
+      mesh.scale.setScalar(r);
+      return mesh;
+    };
+    if (!m) {
+      const group = new THREE.Group();
+      const core = glowing(0.12, 1, color.clone().lerp(new THREE.Color(0xffffff), 0.55));
+      const halo = glowing(0.3, 0.8, color.clone());
+      group.add(halo, core);
+      this.scene.add(group);
+      const trail: THREE.Mesh[] = [];
+      for (let i = 0; i < 6; i++) {
+        const t = glowing(0.16 - i * 0.02, 0.45 - i * 0.06, color.clone());
+        t.visible = false;
+        this.scene.add(t);
+        trail.push(t);
+      }
+      m = { kind: 'orb', group, core, halo, trail, history: [], color: color.clone(), seen: 0 };
+      this.mirrors.set(obj, m);
+    }
+    const mm = m;
+    mm.seen = this.frameNo;
+    mm.color.copy(color);
+    (mm.halo.material as THREE.MeshBasicMaterial).color.copy(color);
+    const pos = mm.group.position.set(obj.x / TILE, 0.65 + Math.sin(this.time.value * 20) * 0.02, (obj.y + 5) / TILE);
+    mm.group.scale.setScalar(obj.scaleX);
+    mm.group.visible = true;
+    mm.halo.scale.setScalar(0.3 * (1 + Math.sin(this.time.value * 25) * 0.1));
+    // the trail follows the last positions
+    mm.history.unshift(pos.clone());
+    if (mm.history.length > 12) mm.history.pop();
+    mm.trail.forEach((t, i) => {
+      t.position.copy(mm.history[Math.min(mm.history.length - 1, (i + 1) * 2)]);
+      t.visible = mm.history.length > 2;
+      (t.material as THREE.MeshBasicMaterial).color.copy(color);
+    });
+    (mm.core.material as THREE.MeshBasicMaterial).opacity = obj.alpha;
+    this.orbsThisFrame.push(mm);
+  }
+
+  /** Earth spikes (the spell and the bosses' slams): stone points rising from the ground. */
+  private mirrorSpike(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite): void {
+    let m = this.mirrors.get(obj) as SpikeMirror | undefined;
+    if (!m) {
+      const mesh = new THREE.Mesh(SPIKE_GEO, SPIKE_MAT);
+      mesh.castShadow = true;
+      mesh.rotation.set((Math.random() - 0.5) * 0.4, Math.random() * 6, (Math.random() - 0.5) * 0.4);
+      this.scene.add(mesh);
+      m = { kind: 'spike', mesh, seen: 0 };
+      this.mirrors.set(obj, m);
+    }
+    m.seen = this.frameNo;
+    const h = (obj.displayHeight / TILE) * 1.3;
+    m.mesh.visible = h > 0.01;
+    m.mesh.position.set(obj.x / TILE, 0, obj.y / TILE - 0.3);
+    m.mesh.scale.set((obj.displayWidth / TILE) * 0.9, Math.max(0.001, h), (obj.displayWidth / TILE) * 0.9);
+  }
+
   // ---------------------------------------------------------------- standing pictures
 
   private mirrorBoard(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite, lift: number, actor: boolean): void {
@@ -842,7 +1009,7 @@ export class World3D {
   private mirrorFlat(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite): void {
     let m = this.mirrors.get(obj) as FlatMirror | undefined;
     if (!m) {
-      const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+      const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
       const mesh = new THREE.Mesh(PLANE, mat);
       mesh.renderOrder = 5;
       this.scene.add(mesh);
@@ -856,7 +1023,10 @@ export class World3D {
       m.mat.needsUpdate = true;
     }
     m.mat.opacity = obj.alpha;
-    m.mat.color.set(obj.tintTopLeft);
+    // rings glow; sword slashes and wind gusts are drawn solid so they show on pale ground too
+    const isRing = obj.texture.key === 'ring';
+    m.mat.blending = isRing ? THREE.AdditiveBlending : THREE.NormalBlending;
+    m.mat.color.set(obj.tintTopLeft === 0xffffff && !isRing ? 0xfff0b0 : obj.tintTopLeft);
     const mesh = m.mesh;
     mesh.visible = true;
     const slash = obj.texture.key === 'slash';
@@ -899,7 +1069,7 @@ export class World3D {
       }
       mat.color.set(pt.tint);
       mat.opacity = pt.alpha;
-      mat.blending = emitter.blendMode === Phaser.BlendModes.ADD ? THREE.AdditiveBlending : THREE.NormalBlending;
+      mat.blending = emitter.blendMode === Phaser.BlendModes.ADD || frame.texture.key === 'spark' ? THREE.AdditiveBlending : THREE.NormalBlending;
       this.lifted(pt.x + emitter.x, pt.y + emitter.y, 0.7, s.position);
       s.scale.set((frame.width / TILE) * pt.scaleX, (frame.height / TILE) * pt.scaleY, 1);
       s.visible = true;
