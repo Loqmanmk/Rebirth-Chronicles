@@ -18,6 +18,7 @@ import {
 } from './models';
 import { buildTerrain, tileColors } from './terrain3d';
 import { buildModel, hasModel, STATEFUL } from './buildings';
+import { buildMonster, type MonsterRig } from './monsters';
 import { Tile } from '../art/textures';
 
 /**
@@ -203,6 +204,16 @@ interface SlimeMirror {
   squash: number;
   seen: number;
 }
+interface MonsterMirror {
+  kind: 'monster';
+  rig: MonsterRig;
+  x: number;
+  z: number;
+  yaw: number;
+  walk: number;
+  faded: boolean;
+  seen: number;
+}
 interface BoardMirror {
   kind: 'board';
   mesh: THREE.Mesh;
@@ -222,7 +233,7 @@ interface FlatMirror {
   mat: THREE.MeshBasicMaterial;
   seen: number;
 }
-type Mirror = CharMirror | SlimeMirror | BoardMirror | SpriteMirror | FlatMirror;
+type Mirror = CharMirror | SlimeMirror | MonsterMirror | BoardMirror | SpriteMirror | FlatMirror;
 
 const PLANE = new THREE.PlaneGeometry(1, 1);
 const DISC = new THREE.CircleGeometry(1, 32);
@@ -480,6 +491,7 @@ export class World3D {
         if (SKIP_KEYS.has(key)) continue;
         if (CHARACTER_STYLES[key]) this.mirrorCharacter(obj, obj === p, dt);
         else if (this.enemySet.has(obj) && ((obj as Enemy).kind === 'slime' || (obj as Enemy).kind === 'king')) this.mirrorSlime(obj as Enemy, dt);
+        else if (this.enemySet.has(obj) && this.mirrorMonster(obj as Enemy, dt)) continue;
         else if (FLAT_KEYS.has(key)) this.mirrorFlat(obj);
         else if (this.enemySet.has(obj)) this.mirrorBoard(obj, FLYERS.has((obj as Enemy).kind) ? 0.7 : 0, true);
         else if (obj.originY >= 0.9 || npcSprites.has(obj)) this.mirrorBoard(obj, 0, false);
@@ -514,6 +526,7 @@ export class World3D {
 
   private hide(m: Mirror): void {
     if (m.kind === 'char') m.rig.root.visible = false;
+    else if (m.kind === 'monster') m.rig.root.visible = false;
     else if (m.kind === 'slime') m.root.visible = false;
     else if (m.kind === 'board') m.mesh.visible = false;
     else if (m.kind === 'sprite') m.sprite.visible = false;
@@ -522,7 +535,10 @@ export class World3D {
 
   private remove(m: Mirror): void {
     if (m.kind === 'char') this.scene.remove(m.rig.root);
-    else if (m.kind === 'slime') this.scene.remove(m.root);
+    else if (m.kind === 'monster') {
+      this.scene.remove(m.rig.root);
+      m.rig.mats.forEach((mat) => mat.dispose());
+    } else if (m.kind === 'slime') this.scene.remove(m.root);
     else if (m.kind === 'board') {
       this.scene.remove(m.mesh);
       m.mat.dispose();
@@ -646,6 +662,58 @@ export class World3D {
     const mat = m.blob.material as THREE.MeshToonMaterial;
     if (e.tintFill) mat.emissive.setRGB(1, 1, 1);
     else mat.emissive.copy(mat.color).multiplyScalar(0.18);
+  }
+
+  // ---------------------------------------------------------------- monsters and bosses
+
+  /** A 3D monster for this enemy. Returns false when it has no 3D model (then it is a picture). */
+  private mirrorMonster(e: Enemy, dt: number): boolean {
+    let m = this.mirrors.get(e) as MonsterMirror | undefined;
+    const x = e.x / TILE;
+    const z = (e.y + e.displayHeight / 2 - 1) / TILE;
+    if (!m) {
+      const rig = buildMonster(e.kind);
+      if (!rig) return false;
+      this.scene.add(rig.root);
+      m = { kind: 'monster', rig, x, z, yaw: 0, walk: 0, faded: false, seen: 0 };
+      this.mirrors.set(e, m);
+    }
+    m.seen = this.frameNo;
+    const rig = m.rig;
+    const dx = x - m.x;
+    const dz = z - m.z;
+    const speed = dt > 0 ? Math.hypot(dx, dz) / dt : 0;
+    const moving = speed > 0.3 && speed < 40;
+    m.x = x;
+    m.z = z;
+    if (moving) m.walk += dt * Math.min(14, 4 + speed * 2);
+    // face where it goes, or the hero when it stands still
+    const p = this.link.player;
+    const target = moving ? Math.atan2(dx, dz) : Math.atan2(p.x / TILE - x, (p.y + p.displayHeight / 2) / TILE - z);
+    m.yaw = turnTo(m.yaw, target, Math.min(1, dt * 8));
+
+    const size = e.scaleX;
+    const squish = e.scaleY / Math.max(0.01, e.scaleX);
+    rig.root.position.set(x, rig.hover * size, z);
+    rig.root.rotation.y = m.yaw;
+    rig.root.scale.set(size, size * Math.min(1, squish), size);
+    rig.root.visible = e.visible && e.alpha > 0.03;
+    rig.animate(this.time.value + x * 0.37, m.walk, moving);
+
+    // white flash when hit, fading away when it dies
+    const flash = e.tintFill;
+    const fade = e.alpha < 0.97;
+    rig.mats.forEach((mat, i) => {
+      if (flash) mat.emissive.setRGB(1, 1, 1);
+      else mat.emissive.copy(rig.base[i]);
+      if (fade !== m!.faded || fade) {
+        mat.transparent = fade || mat.userData.ghost === true;
+        mat.opacity = fade ? e.alpha : mat.transparent ? 0.82 : 1;
+        mat.needsUpdate = fade !== m!.faded;
+      }
+    });
+    m.faded = fade;
+    return true;
   }
 
   // ---------------------------------------------------------------- standing pictures

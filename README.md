@@ -64,7 +64,8 @@ point of the story (with the right level, spells, guild and items). It is not in
 - [x] 3D test: Willowbrook in 3D, made with Three.js
 - [x] 3D, part 1: the whole game in 3D (ground, walls, water, lava, houses, trees, 3D characters and slimes; everything else as standing pictures). View 3D / 2D in the pause menu
 - [x] 3D, part 2: 3D models for the buildings and objects of every place (halls, tents, huts, the skyship, gates, fires, crystals...)
-- [ ] 3D, part 3: 3D monsters and bosses, 3D spell effects
+- [x] 3D, part 3: every monster and boss in 3D (they walk, fly, flap, flash when hit and fade when beaten)
+- [ ] 3D, part 4: 3D spell effects
 - [ ] Step 13 B — Publishing the game online
 
 ## Project structure
@@ -97,6 +98,7 @@ src/
   three/terrain3d.ts   3D ground, walls, water and lava from the map tiles
   three/models.ts      low-poly 3D models built in code (characters, slimes, houses, trees...)
   three/buildings.ts   3D buildings and objects of every map
+  three/monsters.ts    3D monsters and bosses
   story/               memory, conversations, objectives and events of each chapter
   ui/DialogueBox.ts    the talking window
   ui/BagPanels.ts      the bag (I) and the workbench
