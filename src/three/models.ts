@@ -33,7 +33,7 @@ export function toon(color: THREE.ColorRepresentation, opts: THREE.MeshToonMater
 
 export const OUTLINE = new THREE.MeshBasicMaterial({ color: 0x1c1424, side: THREE.BackSide });
 
-function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, shadow = true): THREE.Mesh {
+export function mesh(geo: THREE.BufferGeometry, mat: THREE.Material, shadow = true): THREE.Mesh {
   const m = new THREE.Mesh(geo, mat);
   m.castShadow = shadow;
   m.receiveShadow = true;
@@ -313,6 +313,10 @@ const ROOF: Record<string, string> = {
   house_red: '#b84a3c',
   house_blue: '#3f6fbf',
   house_green: '#4f8a4a',
+  dorm: '#7a5a96',
+  library: '#3a7a7a',
+  cottage: '#c9a64a',
+  workshop: '#a84a2a',
 };
 
 /** A timber cottage. Its front door faces the camera (+z). Origin = middle of the front wall, on the ground. */
@@ -530,7 +534,7 @@ function instanced(geo: THREE.BufferGeometry, mat: THREE.Material, count: number
 const dummy = new THREE.Object3D();
 
 /** faceted look: every triangle gets its own normal */
-function faceted(geo: THREE.BufferGeometry): THREE.BufferGeometry {
+export function faceted(geo: THREE.BufferGeometry): THREE.BufferGeometry {
   const g = geo.index ? geo.toNonIndexed() : geo;
   g.deleteAttribute('normal');
   g.computeVertexNormals();

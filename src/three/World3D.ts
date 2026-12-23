@@ -8,18 +8,16 @@ import {
   buildCharacter,
   buildFences,
   buildGrass,
-  buildHouse,
   buildPines,
   buildRocks,
-  buildSign,
   buildSlime,
   buildTrees,
-  buildWell,
   OUTLINE,
   type CharRig,
   type Spot,
 } from './models';
 import { buildTerrain, tileColors } from './terrain3d';
+import { buildModel, hasModel, STATEFUL } from './buildings';
 import { Tile } from '../art/textures';
 
 /**
@@ -175,7 +173,14 @@ const LIGHT_KEYS: Record<string, number> = {
   void_crystal: 0xb070ff,
   crystal_core: 0x80c0ff,
 };
-const MODELED = new Set(['house_red', 'house_blue', 'house_green', 'tree', 'pine', 'bush', 'rock', 'fence_h', 'fence_v', 'well', 'sign']);
+/** drawn together in shared meshes (very many of them) */
+const NATURE = new Set(['tree', 'pine', 'bush', 'rock', 'fence_h', 'fence_v']);
+
+interface Model {
+  obj: THREE.Group;
+  key: string;
+  frame: string;
+}
 
 interface CharMirror {
   kind: 'char';
@@ -241,11 +246,13 @@ export class World3D {
   private time = { value: 0 };
   private mirrors = new Map<Phaser.GameObjects.GameObject, Mirror>();
   private modeled = new Map<Phaser.GameObjects.GameObject, THREE.Object3D>();
+  /** buildings and objects with their own 3D model */
+  private models = new Map<Phaser.GameObjects.GameObject, Model>();
   private particles: THREE.Sprite[] = [];
   private frameNo = 0;
   private cam = { x: 0, z: 0, ready: false };
   private readonly pitch = 0.86;
-  private readonly dist = 14.5;
+  private dist = 14.5;
   private readonly lean = 0.86 * 0.55;
   private rayHelper = new THREE.Vector3();
   private disposed = false;
@@ -260,15 +267,15 @@ export class World3D {
     const abyss = map.id === 'abyss';
     const sky = map.id === 'skyhaven';
     const volcanic = map.id === 'drake';
-    const bg = dark ? '#07060c' : abyss ? '#120a1e' : sky ? '#8cc4f0' : volcanic ? '#3a2a30' : '#9ccbe8';
+    const bg = abyss ? '#120a1e' : dark ? '#07060c' : sky ? '#8cc4f0' : volcanic ? '#3a2a30' : '#9ccbe8';
     this.scene.background = new THREE.Color(bg);
     this.scene.fog = dark ? new THREE.Fog(bg, 9, 26) : new THREE.Fog(bg, sky ? 40 : 30, sky ? 90 : 70);
     this.hemi = new THREE.HemisphereLight(
-      abyss ? 0x8a6ad8 : volcanic ? 0xffc0a0 : 0xcfeaff,
-      abyss ? 0x201030 : volcanic ? 0x402020 : 0x5a7a3a,
-      dark ? 0.6 : abyss ? 0.9 : 1.5,
+      abyss ? 0xb898ff : volcanic ? 0xffc0a0 : 0xcfeaff,
+      abyss ? 0x382050 : volcanic ? 0x402020 : 0x5a7a3a,
+      abyss ? 1.8 : dark ? 0.6 : 1.5,
     );
-    this.sun = new THREE.DirectionalLight(volcanic ? 0xffc8a0 : 0xfff0d0, dark ? 0.25 : abyss ? 0.8 : 2.3);
+    this.sun = new THREE.DirectionalLight(volcanic ? 0xffc8a0 : 0xfff0d0, abyss ? 0.9 : dark ? 0.25 : 2.3);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
     const sc = this.sun.shadow.camera;
@@ -309,12 +316,11 @@ export class World3D {
         l.position.set(x, 1.3, z - 0.2);
         this.scene.add(l);
       }
-      if (!MODELED.has(def.key)) continue;
-      let obj: THREE.Object3D | null = null;
-      if (def.key.startsWith('house')) {
-        obj = buildHouse(def.key);
-        obj.position.set(x, 0, z - 0.3);
-      } else if (def.key === 'tree') {
+      if (!NATURE.has(def.key)) {
+        if (hasModel(def.key)) this.addModel(image, def.key);
+        continue;
+      }
+      if (def.key === 'tree') {
         trees.push({ x, z: z - 0.3, s: 0.9 + rng() * 0.35, rot: rng() * 6.28 });
       } else if (def.key === 'pine') {
         pines.push({ x, z: z - 0.3, s: 0.85 + rng() * 0.3, rot: rng() * 6.28 });
@@ -326,19 +332,12 @@ export class World3D {
         fences.push({ x: x - 0.5, z: z - 0.1, vertical: false });
       } else if (def.key === 'fence_v') {
         fences.push({ x, z: z - 1, vertical: true });
-      } else if (def.key === 'well') {
-        obj = buildWell();
-        obj.position.set(x, 0, z - 0.4);
-      } else if (def.key === 'sign') {
-        obj = buildSign();
-        obj.position.set(x, 0, z - 0.3);
       }
-      if (obj) {
-        this.scene.add(obj);
-        this.modeled.set(image, obj);
-      } else {
-        this.modeled.set(image, new THREE.Object3D()); // part of a shared mesh
-      }
+      this.modeled.set(image, new THREE.Object3D()); // part of a shared mesh
+    }
+    // chests, waystones, totems, the Heart Tree...: things you talk to that are not people
+    for (const n of link.npcs()) {
+      if (n.spawn.static && hasModel(n.spawn.key)) this.addModel(n.sprite, n.spawn.key);
     }
     if (trees.length) this.scene.add(buildTrees(trees, rng));
     if (pines.length) this.scene.add(buildPines(pines));
@@ -371,6 +370,17 @@ export class World3D {
     }
 
     engine.show(true);
+  }
+
+  private addModel(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite, key: string): void {
+    const frame = obj.frame.name;
+    const model = buildModel(key, frame);
+    if (!model) return;
+    model.position.set(obj.x / TILE, 0, obj.y / TILE);
+    this.scene.add(model);
+    const old = this.models.get(obj);
+    if (old) this.scene.remove(old.obj);
+    this.models.set(obj, { obj: model, key, frame });
   }
 
   // ---------------------------------------------------------------- every frame
@@ -411,6 +421,12 @@ export class World3D {
     this.sun.position.set(this.cam.x - 9, 24, this.cam.z + 8);
     this.sun.target.position.set(this.cam.x, 0, this.cam.z);
     this.heroLight?.position.set(px, 1.6, pz + 0.4);
+    // in dark places the fog starts just past the hero, whatever the camera distance
+    const fog = this.scene.fog as THREE.Fog;
+    if (this.link.map.dark) {
+      fog.near = this.dist - 3;
+      fog.far = this.dist + 12;
+    }
 
     // --- fade to black and flashes of the 2D camera
     type Fx = { isRunning: boolean; isComplete?: boolean; alpha: number; red: number; green: number; blue: number };
@@ -438,6 +454,16 @@ export class World3D {
       const modeled = this.modeled.get(obj);
       if (modeled) {
         modeled.visible = (obj as Phaser.GameObjects.Image).visible;
+        continue;
+      }
+      const model = this.models.get(obj);
+      if (model) {
+        const img = obj as Phaser.GameObjects.Image;
+        if (STATEFUL.has(model.key) && img.frame.name !== model.frame) this.addModel(img, model.key);
+        const m = this.models.get(obj)!;
+        m.obj.visible = img.visible && img.active;
+        m.obj.position.set(img.x / TILE, 0, img.y / TILE);
+        (m.obj.userData.tick as ((t: number) => void) | undefined)?.(this.time.value);
         continue;
       }
       if (obj instanceof Phaser.GameObjects.Particles.ParticleEmitter) {

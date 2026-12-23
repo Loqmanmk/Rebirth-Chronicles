@@ -1,0 +1,646 @@
+import * as THREE from 'three';
+import { buildHouse, buildSign, buildWell, faceted, mesh, shadeHex, toon } from './models';
+
+/**
+ * 3D models for the buildings and objects of every map, built in code.
+ * Each builder gets the 2D frame name (a chest can be closed or open, a beacon unlit or lit...).
+ *
+ * Origin of every model = the bottom-centre of its 2D picture: the front of the thing,
+ * on the ground. Buildings go back from there (towards -z, the north).
+ * A model can set userData.tick(time) to move (flames, portals, water...).
+ */
+
+type Builder = (frame: string) => THREE.Group;
+
+// ---------------------------------------------------------------- tiny helpers
+
+const glowCache = new Map<string, THREE.MeshBasicMaterial>();
+/** a material that shines on its own (flames, magic, lit windows) */
+function glow(color: string, opacity = 1): THREE.MeshBasicMaterial {
+  const key = color + opacity;
+  let m = glowCache.get(key);
+  if (!m) {
+    m = new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity, depthWrite: opacity >= 1 });
+    glowCache.set(key, m);
+  }
+  return m;
+}
+
+/** add a mesh to a group, at a position, with an optional rotation */
+function add(
+  g: THREE.Object3D,
+  geo: THREE.BufferGeometry,
+  mat: THREE.Material | string,
+  x: number,
+  y: number,
+  z: number,
+  rx = 0,
+  ry = 0,
+  rz = 0,
+): THREE.Mesh {
+  const m = mesh(geo, typeof mat === 'string' ? toon(mat) : mat, !(mat instanceof THREE.MeshBasicMaterial));
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz);
+  g.add(m);
+  return m;
+}
+
+const box = (w: number, h: number, d: number) => new THREE.BoxGeometry(w, h, d);
+const cyl = (rt: number, rb: number, h: number, seg = 12) => new THREE.CylinderGeometry(rt, rb, h, seg);
+const cone = (r: number, h: number, seg = 8) => new THREE.ConeGeometry(r, h, seg);
+const ball = (r: number, seg = 12) => new THREE.SphereGeometry(r, seg, Math.max(6, seg - 2));
+
+/** a flame: two glowing cones that flicker */
+function flame(g: THREE.Group, x: number, y: number, z: number, size = 1, color = '#ff8a2a'): void {
+  const f = new THREE.Group();
+  f.position.set(x, y, z);
+  const outer = add(f, cone(0.16 * size, 0.5 * size, 7), glow(color), 0, 0.25 * size, 0);
+  const inner = add(f, cone(0.08 * size, 0.3 * size, 6), glow('#ffe68a'), 0, 0.17 * size, 0.02);
+  add(f, ball(0.17 * size, 8), glow(color, 0.25), 0, 0.15 * size, 0);
+  g.add(f);
+  const seed = Math.random() * 10;
+  tickAll(g, (t) => {
+    const k = 1 + Math.sin(t * 13 + seed) * 0.12 + Math.sin(t * 7.3 + seed) * 0.08;
+    outer.scale.set(1, k, 1);
+    inner.scale.set(1, 2 - k, 1);
+    f.rotation.y = t * 2 + seed;
+  });
+}
+
+/** several things can move in one model */
+function tickAll(g: THREE.Object3D, fn: (t: number) => void): void {
+  const prev = g.userData.tick as ((t: number) => void) | undefined;
+  g.userData.tick = prev ? (t: number) => (prev(t), fn(t)) : fn;
+}
+
+/** a gable roof along x: two slopes and a ridge */
+function gableRoof(g: THREE.Group, w: number, d: number, rise: number, y: number, z: number, color: string, overhang = 0.35): void {
+  const half = d / 2 + overhang;
+  const slope = Math.hypot(half, rise);
+  const angle = Math.atan2(rise, half);
+  for (const side of [1, -1]) {
+    add(g, box(w + overhang * 2, 0.16, slope + 0.1), color, 0, y + rise / 2, z + (side * half) / 2, side * angle);
+  }
+  add(g, box(w + overhang * 2 + 0.05, 0.16, 0.22), toon(shadeHex(color, -0.25)), 0, y + rise + 0.02, z);
+  const tri = new THREE.Shape();
+  tri.moveTo(-d / 2, 0);
+  tri.lineTo(d / 2, 0);
+  tri.lineTo(0, rise);
+  tri.closePath();
+  const gm = add(g, new THREE.ExtrudeGeometry(tri, { depth: w - 0.02, bevelEnabled: false }), '#e8dcc0', -w / 2 + 0.01, y, z, 0, Math.PI / 2);
+  gm.castShadow = true;
+}
+
+/** a glowing window with a frame and a cross */
+function windowAt(g: THREE.Group, x: number, y: number, z: number, w = 0.55, h = 0.6, light = '#ffd98a', frame = '#6a4630'): void {
+  add(g, box(w + 0.14, h + 0.14, 0.04), frame, x, y, z - 0.01);
+  add(g, box(w, h, 0.05), glow(light), x, y, z);
+  add(g, box(w, 0.05, 0.07), frame, x, y, z + 0.01);
+  add(g, box(0.05, h, 0.07), frame, x, y, z + 0.01);
+}
+
+/** a cone tent made of coloured stripes, with a door and a flag */
+function tent(main: string, stripe: string, flag: string | null, r = 1.25, h = 2.3): THREE.Group {
+  const g = new THREE.Group();
+  const geo = new THREE.ConeGeometry(r, h, 10, 1, true).toNonIndexed();
+  const n = geo.getAttribute('position').count;
+  const colors = new Float32Array(n * 3);
+  const a = new THREE.Color(main);
+  const b = new THREE.Color(stripe);
+  for (let i = 0; i < n; i++) {
+    const c = Math.floor(i / 6) % 2 ? a : b;
+    colors.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  const body = mesh(geo, new THREE.MeshToonMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  body.position.set(0, h / 2, -r + 0.15);
+  g.add(body);
+  // the door: a dark triangle
+  const door = new THREE.Shape();
+  door.moveTo(-0.38, 0);
+  door.lineTo(0.38, 0);
+  door.lineTo(0, 1.05);
+  door.closePath();
+  const dm = add(g, new THREE.ShapeGeometry(door), toon('#1a1420', { side: THREE.DoubleSide }), 0, 0.01, 0.16 - 0.03, -0.5);
+  dm.castShadow = false;
+  if (flag) {
+    add(g, cyl(0.03, 0.03, 0.8, 6), '#6b4423', 0, h + 0.3, -r + 0.15);
+    const f = add(g, box(0.42, 0.24, 0.02), flag, 0.22, h + 0.55, -r + 0.15);
+    tickAll(g, (t) => (f.rotation.y = Math.sin(t * 3) * 0.3));
+  }
+  return g;
+}
+
+/** a rock spire (Drake Peaks) */
+function spire(color: string, h: number): THREE.Group {
+  const g = new THREE.Group();
+  add(g, faceted(cone(0.75, h, 6)), color, 0, h / 2, -0.4, 0, 0.3);
+  add(g, faceted(cone(0.45, h * 0.6, 5)), toon(shadeHex(color, 0.15)), 0.45, h * 0.3, -0.1, 0, 1, -0.1);
+  return g;
+}
+
+// ---------------------------------------------------------------- the builders
+
+/** these change with their frame (closed / open, unlit / lit...) */
+export const STATEFUL = new Set(['totem', 'heart_tree', 'beacon', 'sacred_flame', 'echo_stone', 'void_door', 'waystone', 'chest']);
+
+const house = (key: string) => () => {
+  const g = new THREE.Group();
+  const h = buildHouse(key);
+  h.position.z = -0.3;
+  g.add(h);
+  return g;
+};
+
+const B: Record<string, Builder> = {
+  house_red: house('house_red'),
+  house_blue: house('house_blue'),
+  house_green: house('house_green'),
+  dorm: house('dorm'),
+  library: house('library'),
+  cottage: house('cottage'),
+  well: () => {
+    const g = new THREE.Group();
+    const w = buildWell();
+    w.position.z = -0.4;
+    g.add(w);
+    return g;
+  },
+  sign: () => {
+    const g = new THREE.Group();
+    const s = buildSign();
+    s.position.z = -0.3;
+    g.add(s);
+    return g;
+  },
+
+  academy_hall: () => {
+    const g = new THREE.Group();
+    const stone = '#d8d0c0';
+    const W = 6.4;
+    const D = 3.0;
+    const H = 2.9;
+    add(g, box(W + 0.3, 0.3, D + 0.3), '#a8a098', 0, 0.15, -D / 2 - 0.2);
+    add(g, box(W, H, D), stone, 0, 0.3 + H / 2, -D / 2 - 0.2);
+    add(g, box(W + 0.05, 0.15, 0.1), '#bfb8a8', 0, 0.3 + H * 0.55, -0.17);
+    gableRoof(g, W, D, 1.7, 0.3 + H, -D / 2 - 0.2, '#4058a0');
+    // towers with pointed roofs and banners
+    for (const side of [-1, 1]) {
+      const x = side * (W / 2 + 0.35);
+      add(g, cyl(0.82, 0.88, 4.4, 14), '#cfc8b8', x, 2.2, -1.2);
+      add(g, cyl(0.95, 0.95, 0.2, 14), '#bfb8a8', x, 4.45, -1.2);
+      add(g, cone(1.0, 2.1, 14), '#3a52a0', x, 5.6, -1.2);
+      add(g, cyl(0.02, 0.02, 0.6, 4), '#c9a64a', x, 6.9, -1.2);
+      add(g, box(0.4, 1.0, 0.04), '#2f3f73', x, 2.8, -0.37);
+      add(g, box(0.4, 0.12, 0.05), '#c9a64a', x, 3.25, -0.36);
+      windowAt(g, x, 3.7, -0.4, 0.3, 0.5, '#a8c8ff', '#8a8478');
+    }
+    // the great door
+    add(g, box(1.5, 2.0, 0.1), '#7a4a2a', 0, 1.3, -0.15);
+    add(g, new THREE.CylinderGeometry(0.75, 0.75, 0.1, 16, 1, false, 0, Math.PI), '#7a4a2a', 0, 2.3, -0.15, Math.PI / 2, 0, Math.PI / 2);
+    add(g, box(0.05, 2.0, 0.14), '#4a2f18', 0, 1.3, -0.13);
+    add(g, box(1.8, 0.2, 0.6), '#a8a098', 0, 0.1, 0.2);
+    for (const x of [-2.4, -1.4, 1.4, 2.4]) windowAt(g, x, 2.1, -0.18, 0.45, 0.9, '#a8c8ff', '#8a8478');
+    return g;
+  },
+
+  destiny_hall: () => {
+    const g = new THREE.Group();
+    const white = '#ece6da';
+    const W = 6.0;
+    const D = 2.6;
+    const H = 3.0;
+    add(g, box(W + 0.8, 0.25, D + 1.2), '#d8d2c4', 0, 0.125, -D / 2 + 0.2);
+    add(g, box(W + 0.4, 0.2, D + 0.8), '#e4ded0', 0, 0.35, -D / 2);
+    add(g, box(W - 0.6, H, D - 0.6), white, 0, 0.45 + H / 2, -D / 2 - 0.3);
+    // columns along the front
+    for (let i = 0; i < 6; i++) {
+      const x = -W / 2 + 0.3 + i * ((W - 0.6) / 5);
+      add(g, cyl(0.18, 0.2, H, 12), '#fffaf0', x, 0.45 + H / 2, -0.1);
+      add(g, box(0.48, 0.14, 0.48), '#e8e2d4', x, 0.45 + H, -0.1);
+    }
+    add(g, box(W + 0.4, 0.35, D + 0.6), '#f4eee2', 0, 0.45 + H + 0.25, -D / 2);
+    add(g, box(W + 0.5, 0.12, D + 0.7), '#c9a64a', 0, 0.45 + H + 0.45, -D / 2);
+    // the golden dome
+    add(g, cyl(1.5, 1.6, 0.5, 20), white, 0, 0.45 + H + 0.75, -D / 2);
+    add(g, new THREE.SphereGeometry(1.45, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), '#e8c84a', 0, 0.45 + H + 1.0, -D / 2);
+    add(g, cone(0.12, 0.8, 8), '#e8c84a', 0, 0.45 + H + 2.8, -D / 2);
+    add(g, ball(0.12), glow('#fff4a0'), 0, 0.45 + H + 3.25, -D / 2);
+    // golden doors and the seven guild colours
+    add(g, box(1.3, 2.0, 0.1), '#c9a64a', 0, 1.45, -0.62);
+    add(g, box(0.05, 2.0, 0.14), '#8a6a20', 0, 1.45, -0.6);
+    ['#7a5ad0', '#8a8f9c', '#3a3a52', '#4fa860', '#c84a2a', '#e8c84a', '#8a2a7a'].forEach((c, i) => {
+      add(g, box(0.28, 0.5, 0.05), c, -1.2 + i * 0.4, 2.85, -0.6);
+    });
+    return g;
+  },
+
+  tent_arcane: () => tent('#7a5ad0', '#4a3480', '#fff4d6'),
+  tent_vanguard: () => tent('#8a8f9c', '#4a4f5c', '#fff4d6'),
+  tent_shadow: () => tent('#3a3a52', '#1a1a28', '#c890ff'),
+  tent_spirit: () => tent('#4fa860', '#2f6a3a', '#fff4d6'),
+  tent_crimson: () => tent('#c84a2a', '#7a2a18', '#fff4d6'),
+  tent_celestial: () => tent('#e8c84a', '#a08020', '#fff4d6'),
+  tent_abyssal: () => tent('#8a2a7a', '#4a1040', '#c890ff'),
+  hide_tent: () => {
+    const g = tent('#9a5a3a', '#7a4428', null, 1.2, 2.2);
+    add(g, cone(0.08, 0.5, 5), '#e8e0d0', 0.1, 2.35, -1.05, 0, 0, -0.3);
+    add(g, cone(0.08, 0.5, 5), '#e8e0d0', -0.1, 2.35, -1.05, 0, 0, 0.3);
+    return g;
+  },
+
+  elf_hut: () => {
+    const g = new THREE.Group();
+    add(g, cyl(1.05, 1.15, 1.4, 14), '#a07a50', 0, 0.7, -1.0);
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      add(g, cyl(0.06, 0.07, 1.4, 5), '#7a5a38', Math.sin(a) * 1.12, 0.7, -1.0 + Math.cos(a) * 1.12);
+    }
+    add(g, new THREE.SphereGeometry(1.55, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), '#2f7a48', 0, 1.3, -1.0);
+    add(g, ball(0.6, 10), '#4fa860', 0.5, 2.3, -0.9);
+    add(g, ball(0.5, 10), '#4fa860', -0.6, 2.2, -1.3);
+    add(g, box(0.6, 1.0, 0.1), '#3a2418', 0, 0.5, 0.1);
+    add(g, ball(0.08), glow('#e8c84a'), 0.75, 1.2, -0.2);
+    add(g, ball(0.08), glow('#e8c84a'), -0.75, 1.2, -0.2);
+    return g;
+  },
+
+  workshop: () => {
+    const g = new THREE.Group();
+    for (const x of [-1.2, 1.2]) for (const z of [-0.15, -1.55]) add(g, box(0.14, 1.7, 0.14), '#6b4423', x, 0.85, z);
+    const roof = add(g, box(2.9, 0.14, 2.0), '#a84a2a', 0, 1.85, -0.85, 0.18);
+    roof.castShadow = true;
+    add(g, box(2.6, 0.5, 0.1), '#7a2a18', 0, 1.6, -1.6);
+    add(g, box(1.2, 0.1, 0.6), '#8a5a3a', -0.4, 0.75, -0.8);
+    for (const x of [-0.9, 0.1]) add(g, box(0.08, 0.7, 0.5), '#6b4423', x, 0.35, -0.8);
+    add(g, box(0.4, 0.3, 0.25), '#3a3a48', 0.75, 0.55, -0.8);
+    add(g, box(0.25, 0.4, 0.2), '#3a3a48', 0.75, 0.2, -0.8);
+    return g;
+  },
+
+  skyship: () => {
+    const g = new THREE.Group();
+    const ship = new THREE.Group();
+    ship.position.set(0, 0.35, -1.3);
+    g.add(ship);
+    const hull = add(ship, new THREE.CylinderGeometry(0.7, 0.7, 4.0, 16, 1, false, Math.PI / 2, Math.PI), '#7a4a2a', 0, 0.55, 0, 0, 0, Math.PI / 2);
+    hull.scale.set(1, 1, 0.75);
+    add(ship, box(4.0, 0.1, 1.05), '#a07850', 0, 0.58, 0);
+    add(ship, cone(0.5, 0.8, 8), '#7a4a2a', 2.3, 0.3, 0, 0, 0, -Math.PI / 2);
+    for (let i = 0; i < 4; i++) add(ship, ball(0.09, 8), glow('#ffd860'), -1.2 + i * 0.8, 0.35, 0.53);
+    add(ship, box(0.08, 0.6, 0.5), '#3f6fbf', -2.1, 0.9, 0);
+    const balloon = add(ship, ball(1.3, 20), '#f0e8d8', 0, 2.6, 0);
+    balloon.scale.set(1.75, 0.8, 0.85);
+    add(ship, new THREE.TorusGeometry(1.31, 0.04, 6, 30), '#c9a64a', 0, 2.6, 0, Math.PI / 2).scale.set(1.75, 0.85, 1);
+    for (const x of [-1.4, 0, 1.4]) for (const z of [-0.4, 0.4]) add(ship, cyl(0.015, 0.015, 1.6, 3), '#4a2f18', x * 0.9, 1.45, z * 0.9);
+    const prop = add(ship, box(0.06, 0.8, 0.12), '#4a2f18', -2.25, 0.6, 0);
+    tickAll(g, (t) => {
+      ship.position.y = 0.35 + Math.sin(t * 1.2) * 0.08;
+      prop.rotation.x = t * 12;
+    });
+    return g;
+  },
+
+  fountain: () => {
+    const g = new THREE.Group();
+    const stone = '#b8b4c4';
+    add(g, cyl(1.15, 1.2, 0.45, 20), stone, 0, 0.22, -0.75);
+    add(g, cyl(1.0, 1.0, 0.05, 20), glow('#4a9ad8'), 0, 0.42, -0.75);
+    add(g, cyl(0.16, 0.22, 0.9, 10), stone, 0, 0.8, -0.75);
+    add(g, cyl(0.45, 0.2, 0.15, 14), stone, 0, 1.25, -0.75);
+    add(g, cyl(0.38, 0.38, 0.04, 14), glow('#6ab4e8'), 0, 1.32, -0.75);
+    const jet = add(g, cone(0.1, 0.55, 8), glow('#cfe8ff', 0.75), 0, 1.6, -0.75);
+    const spray = add(g, cyl(0.42, 0.9, 0.7, 14, ), glow('#bfe0ff', 0.18), 0, 0.95, -0.75);
+    tickAll(g, (t) => {
+      jet.scale.y = 1 + Math.sin(t * 9) * 0.12;
+      spray.rotation.y = t;
+    });
+    return g;
+  },
+
+  lamp: () => {
+    const g = new THREE.Group();
+    add(g, cyl(0.05, 0.07, 1.4, 6), '#3a3a48', 0, 0.7, -0.1);
+    add(g, box(0.22, 0.28, 0.22), glow('#ffe08a'), 0, 1.5, -0.1);
+    add(g, cone(0.2, 0.16, 4), '#3a3a48', 0, 1.72, -0.1, 0, Math.PI / 4);
+    return g;
+  },
+
+  pillar: () => {
+    const g = new THREE.Group();
+    add(g, box(0.62, 0.2, 0.62), '#a8a4b4', 0, 0.1, -0.3);
+    add(g, cyl(0.24, 0.26, 1.6, 12), '#c8c4d4', 0, 1.0, -0.3);
+    add(g, box(0.6, 0.18, 0.6), '#a8a4b4', 0, 1.88, -0.3);
+    return g;
+  },
+
+  flowerbed: () => {
+    const g = new THREE.Group();
+    add(g, box(1.85, 0.3, 0.5), '#8a5a3a', 0, 0.15, -0.3);
+    add(g, box(1.75, 0.05, 0.42), '#5a3a26', 0, 0.31, -0.3);
+    const cols = ['#ff6a8a', '#ffd34a', '#e070ff', '#ff8a4a', '#ffffff'];
+    for (let i = 0; i < 9; i++) {
+      add(g, ball(0.08, 6), cols[i % cols.length], -0.8 + i * 0.2, 0.42, -0.3 + ((i * 7) % 3 - 1) * 0.1);
+      add(g, ball(0.08, 6), '#4f9a4a', -0.7 + i * 0.2, 0.36, -0.22);
+    }
+    return g;
+  },
+
+  stairs_up: () => {
+    const g = new THREE.Group();
+    for (let i = 0; i < 5; i++) add(g, box(1.8, 0.22 * (i + 1), 0.3), '#8c889a', 0, 0.11 * (i + 1), -0.15 - i * 0.3);
+    add(g, box(2.0, 0.08, 0.08), '#c9a64a', 0, 1.15, -1.5);
+    return g;
+  },
+
+  stairs_down: () => {
+    const g = new THREE.Group();
+    add(g, box(1.9, 0.02, 1.4), glow('#050408'), 0, 0.02, -0.75);
+    for (let i = 0; i < 4; i++) add(g, box(1.7, 0.02, 0.22), toon(shadeHex('#5a566a', -i * 0.2)), 0, 0.035, -0.2 - i * 0.3);
+    add(g, box(2.1, 0.2, 0.15), '#8c889a', 0, 0.1, -1.5);
+    for (const x of [-1.0, 1.0]) add(g, box(0.15, 0.2, 1.4), '#8c889a', x, 0.1, -0.75);
+    return g;
+  },
+
+  torch: () => {
+    const g = new THREE.Group();
+    add(g, box(0.12, 0.12, 0.25), '#3a3a48', 0, 0.75, -0.25);
+    add(g, cyl(0.05, 0.04, 0.4, 6), '#6b4423', 0, 0.9, -0.12, 0.3);
+    flame(g, 0, 1.08, -0.06, 0.8);
+    return g;
+  },
+
+  brazier: () => {
+    const g = new THREE.Group();
+    add(g, cyl(0.06, 0.1, 0.8, 6), '#3a3a48', 0, 0.4, -0.25);
+    add(g, cyl(0.35, 0.18, 0.25, 10), '#5a566a', 0, 0.9, -0.25);
+    flame(g, 0, 1.0, -0.25, 1.3);
+    return g;
+  },
+
+  campfire: () => {
+    const g = new THREE.Group();
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * Math.PI * 2;
+      add(g, faceted(new THREE.DodecahedronGeometry(0.13, 0)), '#7a7484', Math.cos(a) * 0.45, 0.08, -0.4 + Math.sin(a) * 0.45);
+    }
+    add(g, cyl(0.06, 0.06, 0.7, 6), '#6b4423', 0, 0.1, -0.4, 0, 0.6, Math.PI / 2);
+    add(g, cyl(0.06, 0.06, 0.7, 6), '#6b4423', 0, 0.12, -0.4, 0, -0.6, Math.PI / 2);
+    flame(g, 0, 0.12, -0.4, 1.3);
+    return g;
+  },
+
+  altar: () => {
+    const g = new THREE.Group();
+    add(g, box(1.6, 0.5, 0.6), '#c8c4d4', 0, 0.25, -0.35);
+    add(g, box(1.8, 0.1, 0.7), '#e8e2d4', 0, 0.55, -0.35);
+    add(g, box(1.6, 0.04, 0.2), '#c9a64a', 0, 0.62, -0.35);
+    for (const x of [-0.6, 0.6]) {
+      add(g, cyl(0.04, 0.04, 0.2, 6), '#fff4d6', x, 0.72, -0.35);
+      add(g, ball(0.04, 6), glow('#ffd860'), x, 0.85, -0.35);
+    }
+    return g;
+  },
+
+  board: () => noticeBoard(false),
+  ranking: () => noticeBoard(true),
+
+  crag: () => spire('#5d5262', 2.4),
+  boulder: () => {
+    const g = new THREE.Group();
+    const b = add(g, faceted(new THREE.DodecahedronGeometry(0.6, 0)), '#6d6272', 0, 0.35, -0.35, 0.3, 0.7);
+    b.scale.set(1.2, 0.75, 1);
+    return g;
+  },
+  rockgate: () => {
+    const g = new THREE.Group();
+    add(g, faceted(box(2.0, 2.0, 1.0)), '#4f4554', 0, 1.0, -0.6);
+    add(g, box(1.0, 1.5, 0.1), '#2a2630', 0, 0.75, -0.06);
+    for (const y of [0.4, 0.8, 1.2]) add(g, box(1.0, 0.06, 0.12), '#5a566a', 0, y, -0.03);
+    add(g, ball(0.12, 8), glow('#ff7a30'), 0, 1.7, -0.08);
+    return g;
+  },
+
+  mushroom: () => {
+    const g = new THREE.Group();
+    add(g, cyl(0.05, 0.07, 0.3, 6), '#e8e0d0', 0, 0.15, -0.15);
+    add(g, new THREE.SphereGeometry(0.2, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#c890ff', 0, 0.28, -0.15);
+    add(g, ball(0.03, 5), glow('#7fd8ff'), 0.08, 0.4, -0.05);
+    add(g, cyl(0.04, 0.05, 0.2, 6), '#e8e0d0', 0.22, 0.1, -0.05);
+    add(g, new THREE.SphereGeometry(0.13, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), '#7fd8ff', 0.22, 0.19, -0.05);
+    return g;
+  },
+
+  thorns: () => {
+    const g = new THREE.Group();
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.3;
+      add(g, cone(0.07, 0.8 + (i % 3) * 0.25, 5), i % 2 ? '#3a2030' : '#4a2a3a', Math.cos(a) * 0.35, 0.4, -0.5 + Math.sin(a) * 0.35, Math.sin(a) * 0.5, 0, Math.cos(a) * 0.5);
+    }
+    add(g, ball(0.05, 6), glow('#c040e0'), 0.1, 0.7, -0.3);
+    return g;
+  },
+
+  totem: (frame) => {
+    const g = new THREE.Group();
+    const pure = frame === 'pure';
+    for (const x of [-0.45, 0.45]) {
+      add(g, cyl(0.28, 0.32, 1.5, 8), '#6b4423', x, 0.75, -0.35);
+      add(g, cyl(0.34, 0.34, 0.15, 8), pure ? '#4fa860' : '#5a3a6a', x, 1.55, -0.35);
+      for (const ex of [-0.1, 0.1]) add(g, ball(0.05, 6), glow(pure ? '#8af0a0' : '#c040e0'), x + ex, 1.15, -0.06);
+      add(g, box(0.25, 0.05, 0.05), '#432a16', x, 0.95, -0.05);
+    }
+    return g;
+  },
+
+  heart_tree: (frame) => {
+    const g = new THREE.Group();
+    const healed = frame === 'healed';
+    add(g, cyl(0.45, 0.75, 3.0, 10), '#5a3a26', 0, 1.5, -1.2);
+    for (const a of [0.8, 2.6, 4.4]) add(g, cyl(0.12, 0.25, 1.3, 6), '#5a3a26', Math.cos(a) * 0.7, 0.3, -1.2 + Math.sin(a) * 0.5, 0, 0, Math.cos(a) * 1.1);
+    const leaf = healed ? ['#3f9a52', '#4fa860', '#62b86a'] : ['#4a2a5a', '#5a3a6a', '#3a2048'];
+    const clumps: [number, number, number, number][] = [[0, 4.2, -1.2, 2.2], [1.6, 3.6, -0.9, 1.5], [-1.7, 3.7, -1.1, 1.6], [0.4, 5.1, -1.6, 1.3], [-0.6, 3.4, 0.1, 1.2]];
+    clumps.forEach(([x, y, z, r], i) => add(g, faceted(new THREE.IcosahedronGeometry(r, 1)), leaf[i % 3], x, y, z, i, i * 2, 0));
+    for (let i = 0; i < 8; i++) {
+      const a = i * 0.8;
+      add(g, ball(0.09, 6), glow(healed ? '#ffe68a' : '#c040e0'), Math.cos(a) * 2.0, 3.6 + Math.sin(i * 1.7) * 0.9, -1.2 + Math.sin(a) * 1.4 + 0.6);
+    }
+    return g;
+  },
+
+  beacon: (frame) => {
+    const g = new THREE.Group();
+    add(g, cyl(0.12, 0.18, 1.0, 6), '#4f4554', 0, 0.5, -0.4);
+    add(g, cyl(0.45, 0.25, 0.3, 10), '#3c343a', 0, 1.1, -0.4);
+    if (frame === 'lit') flame(g, 0, 1.2, -0.4, 1.6, '#ff9a30');
+    return g;
+  },
+
+  sacred_flame: (frame) => {
+    const g = new THREE.Group();
+    add(g, cyl(1.3, 1.5, 0.5, 12), '#5d5262', 0, 0.25, -1.0);
+    add(g, cyl(1.0, 0.8, 0.35, 12), '#3c343a', 0, 0.62, -1.0);
+    if (frame === 'lit') flame(g, 0, 0.75, -1.0, 3.2, '#ff8a20');
+    else add(g, faceted(new THREE.DodecahedronGeometry(0.35, 0)), '#2a2226', 0, 0.85, -1.0);
+    return g;
+  },
+
+  void_portal: () => {
+    const g = new THREE.Group();
+    add(g, new THREE.TorusGeometry(1.7, 0.12, 8, 40), glow('#b070ff'), 0, 0.12, -0.8, Math.PI / 2);
+    const disc = add(g, new THREE.CircleGeometry(1.6, 40), glow('#2a0a4a', 0.85), 0, 0.08, -0.8, -Math.PI / 2);
+    const swirl = add(g, new THREE.RingGeometry(0.4, 1.5, 32, 1, 0, Math.PI * 1.2), glow('#8a40e0', 0.6), 0, 0.1, -0.8, -Math.PI / 2);
+    disc.castShadow = false;
+    tickAll(g, (t) => (swirl.rotation.z = t * 1.6));
+    return g;
+  },
+
+  void_crystal: () => {
+    const g = new THREE.Group();
+    const c = new THREE.MeshToonMaterial({ color: '#7a3aa0', emissive: new THREE.Color('#5a2a90') });
+    for (const [x, h, r] of [[0, 1.1, 0], [0.22, 0.7, 0.4], [-0.2, 0.8, -0.35]] as const) {
+      const m = add(g, new THREE.OctahedronGeometry(0.18, 0), c, x, h / 2, -0.3, 0, 0, r);
+      m.scale.set(1, h / 0.36, 1);
+    }
+    return g;
+  },
+
+  echo_stone: (frame) => {
+    const g = new THREE.Group();
+    const lit = frame === 'lit';
+    for (const x of [-0.5, 0.5]) {
+      const s = add(g, faceted(box(0.6, 1.4, 0.35)), '#3a2a50', x, 0.7, -0.4);
+      s.scale.set(1, 1, 1);
+      add(g, box(0.06, 0.6, 0.05), glow(lit ? '#e8d8ff' : '#a040e0'), x, 0.8, -0.2);
+      add(g, box(0.3, 0.06, 0.05), glow(lit ? '#e8d8ff' : '#a040e0'), x, 0.9, -0.2);
+      add(g, cone(0.3, 0.3, 4), '#3a2a50', x, 1.55, -0.4, 0, Math.PI / 4);
+    }
+    return g;
+  },
+
+  void_door: (frame) => {
+    const g = new THREE.Group();
+    const open = frame === 'open';
+    const dark = '#2a1a40';
+    for (const x of [-2.9, 2.9]) {
+      add(g, box(1.0, 5.4, 1.0), dark, x, 2.7, -1.2);
+      add(g, box(1.1, 0.12, 1.1), glow('#a040e0'), x, 5.3, -1.2);
+    }
+    add(g, box(6.8, 0.9, 1.0), dark, 0, 5.6, -1.2);
+    for (let i = 0; i < 7; i++) add(g, box(0.5, 0.1, 0.05), glow('#c890ff'), -2.4 + i * 0.8, 6.0, -0.69);
+    const panel = add(g, box(4.8, 5.1, 0.1), glow(open ? '#fffaf0' : '#0a0618'), 0, 2.55, -1.2);
+    panel.castShadow = false;
+    if (!open) {
+      for (let i = 0; i < 30; i++) add(g, ball(0.03, 4), glow('#ffffff'), -2.2 + ((i * 37) % 44) / 10, 0.4 + ((i * 53) % 46) / 10, -1.13);
+    } else {
+      add(g, box(5.4, 5.6, 0.4), glow('#ffffff', 0.25), 0, 2.6, -0.9);
+    }
+    return g;
+  },
+
+  workbench: () => {
+    const g = new THREE.Group();
+    add(g, box(1.6, 0.12, 0.7), '#8a5a3a', 0, 0.75, -0.4);
+    for (const x of [-0.7, 0.7]) for (const z of [-0.1, -0.7]) add(g, box(0.1, 0.75, 0.1), '#6b4423', x, 0.37, z);
+    add(g, box(0.3, 0.12, 0.2), '#5a566a', -0.4, 0.87, -0.4);
+    add(g, cyl(0.03, 0.03, 0.35, 5), '#6b4423', 0.2, 0.85, -0.35, 0, 0, Math.PI / 2);
+    add(g, box(0.12, 0.1, 0.1), '#5a566a', 0.4, 0.87, -0.35);
+    add(g, ball(0.06, 6), glow('#7fd8ff'), 0.6, 0.86, -0.55);
+    return g;
+  },
+
+  sky_arch: () => {
+    const g = new THREE.Group();
+    for (const x of [-1.0, 1.0]) add(g, box(0.4, 2.3, 0.4), '#e8e8f0', x, 1.15, -0.3);
+    add(g, box(2.6, 0.35, 0.5), '#f4f4fa', 0, 2.45, -0.3);
+    add(g, ball(0.12, 8), glow('#7fd8ff'), 0, 2.45, -0.02);
+    return g;
+  },
+
+  waystone: (frame) => {
+    const g = new THREE.Group();
+    const active = frame === 'active';
+    for (const x of [-0.45, 0.45]) {
+      const s = add(g, faceted(cyl(0.22, 0.3, 1.3, 6)), '#6d6878', x, 0.65, -0.35);
+      s.rotation.y = x;
+      add(g, cone(0.22, 0.3, 6), '#6d6878', x, 1.45, -0.35);
+      add(g, box(0.06, 0.45, 0.05), glow(active ? '#7fd8ff' : '#2a2838'), x, 0.8, -0.1);
+    }
+    if (active) {
+      const orb = add(g, ball(0.14, 10), glow('#bfeaff'), 0, 1.0, -0.35);
+      tickAll(g, (t) => (orb.position.y = 1.0 + Math.sin(t * 2) * 0.1));
+    }
+    return g;
+  },
+
+  mirror: () => {
+    const g = new THREE.Group();
+    add(g, box(0.5, 0.08, 0.3), '#6b4423', 0, 0.04, -0.15);
+    add(g, cyl(0.04, 0.04, 0.5, 6), '#6b4423', 0, 0.3, -0.15);
+    const frame = add(g, new THREE.TorusGeometry(0.42, 0.06, 6, 24), '#c9a64a', 0, 1.05, -0.15);
+    frame.scale.set(0.75, 1.15, 1);
+    const glass = add(g, new THREE.CircleGeometry(0.42, 24), new THREE.MeshToonMaterial({ color: '#a8d8f0', emissive: new THREE.Color('#3a6a8a') }), 0, 1.05, -0.13);
+    glass.scale.set(0.75, 1.15, 1);
+    return g;
+  },
+
+  chest: (frame) => {
+    const g = new THREE.Group();
+    const open = frame === 'open';
+    add(g, box(0.9, 0.5, 0.55), '#8a5a3a', 0, 0.25, -0.35);
+    add(g, box(0.95, 0.08, 0.6), '#c9a64a', 0, 0.4, -0.35);
+    const lid = new THREE.Group();
+    lid.position.set(0, 0.5, -0.62);
+    add(lid, new THREE.CylinderGeometry(0.28, 0.28, 0.9, 10, 1, false, 0, Math.PI), '#9a6a40', 0, 0, 0.27, 0, 0, Math.PI / 2);
+    lid.rotation.x = open ? -1.6 : 0;
+    g.add(lid);
+    if (open) add(g, ball(0.2, 8), glow('#ffe68a', 0.7), 0, 0.55, -0.35);
+    else add(g, box(0.12, 0.15, 0.05), '#c9a64a', 0, 0.45, -0.07);
+    return g;
+  },
+
+  gate: () => {
+    const g = new THREE.Group();
+    for (const x of [-0.42, 0.42]) add(g, box(0.18, 2.2, 0.3), '#5a566a', x, 1.1, -0.2);
+    for (let i = 0; i < 4; i++) add(g, cyl(0.035, 0.035, 2.0, 5), '#3a3a48', -0.27 + i * 0.18, 1.0, -0.2);
+    add(g, box(1.0, 0.12, 0.25), '#3a3a48', 0, 1.6, -0.2);
+    add(g, ball(0.07, 6), glow('#7fd8ff'), 0, 2.05, -0.05);
+    return g;
+  },
+
+  crystal_core: () => {
+    const g = new THREE.Group();
+    const c = add(g, new THREE.OctahedronGeometry(0.3, 0), new THREE.MeshToonMaterial({ color: '#80c0ff', emissive: new THREE.Color('#3070c0') }), 0, 0.9, -0.2);
+    c.scale.set(0.8, 1.5, 0.8);
+    add(g, ball(0.45, 10), glow('#80c0ff', 0.15), 0, 0.9, -0.2);
+    tickAll(g, (t) => {
+      c.rotation.y = t;
+      c.position.y = 0.9 + Math.sin(t * 2) * 0.08;
+    });
+    return g;
+  },
+};
+
+function noticeBoard(ranking: boolean): THREE.Group {
+  const g = new THREE.Group();
+  for (const x of [-0.6, 0.6]) add(g, box(0.1, 1.5, 0.1), '#6b4423', x, 0.75, -0.2);
+  add(g, box(1.4, 0.9, 0.08), '#8a5a3a', 0, 1.05, -0.18);
+  if (ranking) {
+    for (let i = 0; i < 5; i++) add(g, box(1.0 - i * 0.12, 0.06, 0.02), '#fff4d6', -0.1 + i * 0.06, 1.35 - i * 0.14, -0.13);
+  } else {
+    [[-0.35, 1.2], [0.1, 1.25], [0.4, 0.95], [-0.25, 0.85]].forEach(([x, y]) => add(g, box(0.3, 0.32, 0.02), '#fff4d6', x, y, -0.13, 0, 0, x * 0.2));
+  }
+  add(g, box(1.55, 0.12, 0.2), '#6b4423', 0, 1.56, -0.18);
+  return g;
+}
+
+/** A 3D model for this 2D object (and frame), or null when there is none. */
+export function buildModel(key: string, frame: string): THREE.Group | null {
+  const b = B[key];
+  return b ? b(frame) : null;
+}
+
+export function hasModel(key: string): boolean {
+  return key in B;
+}
