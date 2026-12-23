@@ -21,6 +21,7 @@ import { consume } from '../input/touch';
 import { currentTarget } from '../story/targets';
 import { ObjectiveMarker } from '../ui/ObjectiveMarker';
 import { World3D, use3D } from '../three/World3D';
+import { advanceClock, clockNow, currentEvent, hasSky } from '../systems/clock';
 import type { MapView } from '../ui/WorldMapPanel';
 import type { Conditional, MapId, MapObject, NpcSpawn, WorldMap } from '../world/types';
 
@@ -30,6 +31,8 @@ const TALK_RANGE = 24;
 const AUTOSAVE_EVERY = 20000; // ms
 const FX_DEPTH = 8500; // above the dungeon darkness
 const LABEL_DEPTH = 9000;
+/** the festival message is shown once per game session */
+let festivalAnnounced = false;
 
 /** What the scene is started with. */
 export interface WorldData {
@@ -114,6 +117,7 @@ export class WorldScene extends Phaser.Scene {
   private nextMusicCheck = 0;
   /** the 3D view of this map (null in the classic 2D view) */
   private world3d: World3D | null = null;
+  private nextClockPublish = 0;
 
   constructor() {
     super('World');
@@ -336,6 +340,18 @@ export class WorldScene extends Phaser.Scene {
     this.scene.launch('UI', { location: map.name, region: map.region });
     sound.music(map.music);
     this.nextMusicCheck = 0;
+    this.registry.set('hasSky', hasSky(this.mapId));
+    this.registry.set('clock', clockNow(memory, this.mapId));
+    // festivals (real calendar): say it once per game session
+    const festival = currentEvent();
+    if (festival && !festivalAnnounced && (map.id === 'village' || map.id === 'lunaris' || map.id === 'homestead')) {
+      festivalAnnounced = true;
+      const text =
+        festival === 'winter-festival'
+          ? 'The Winter Festival has begun!\nFind the lit-up tree: there is a present with your name.'
+          : 'Harvest Night! Pumpkin lanterns glow all over the village.';
+      this.time.delayedCall(data.toast ? 4200 : 2200, () => this.game.events.emit('toast', text));
+    }
     if (data.toast) {
       const text = data.toast;
       this.time.delayedCall(900, () => this.game.events.emit('toast', text));
@@ -346,6 +362,11 @@ export class WorldScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     this.updateMusic();
+    advanceClock(memory, delta);
+    if (this.time.now >= this.nextClockPublish) {
+      this.nextClockPublish = this.time.now + 500;
+      this.registry.set('clock', clockNow(memory, this.mapId));
+    }
     for (let i = this.enemies.length - 1; i >= 0; i--) {
       if (!this.enemies[i].active) this.enemies.splice(i, 1);
     }

@@ -622,6 +622,48 @@ const B: Record<string, Builder> = {
   },
 };
 
+// ---------------------------------------------------------------- festivals
+
+/** the Winter Festival tree: a big pine with blinking lights, a star and presents */
+B.festival_tree = () => {
+  const g = new THREE.Group();
+  const z = -0.9;
+  add(g, cyl(0.14, 0.22, 0.9, 7), '#5a3a26', 0, 0.45, z);
+  const layers: [number, number, number][] = [[1.3, 1.5, 0.9], [1.05, 1.3, 1.7], [0.8, 1.1, 2.4], [0.5, 0.9, 3.0]];
+  for (const [r, h, y] of layers) add(g, faceted(cone(r, h, 9)), '#2f7a4a', 0, y, z);
+  const colors = ['#ff5a5a', '#ffd34a', '#7fd8ff', '#ff8af0', '#ffffff'];
+  const bulbs: THREE.Mesh[] = [];
+  for (let i = 0; i < 34; i++) {
+    const y = 0.8 + (i / 34) * 2.6;
+    const r = 1.25 * (1 - (y - 0.6) / 3.2) + 0.08;
+    const a = i * 2.39;
+    bulbs.push(add(g, ball(0.06, 6), glow(colors[i % colors.length]), Math.cos(a) * r, y, z + Math.sin(a) * r));
+  }
+  const star = add(g, new THREE.OctahedronGeometry(0.22, 0), glow('#ffe680'), 0, 3.7, z);
+  add(g, ball(0.4, 10), glow('#ffe680', 0.2), 0, 3.7, z);
+  for (const [x, dz, c, s] of [[-0.9, 0.5, '#c84a3a', 0.4], [0.85, 0.55, '#3f6fbf', 0.35], [0.2, 0.75, '#8a5ad0', 0.3]] as const) {
+    add(g, box(s, s * 0.8, s), c, x, s * 0.4, z + dz);
+    add(g, box(s + 0.02, s * 0.82, 0.06), '#ffd34a', x, s * 0.4, z + dz);
+  }
+  tickAll(g, (t) => {
+    star.rotation.y = t * 1.5;
+    bulbs.forEach((b, i) => (b.visible = Math.sin(t * 3 + i * 1.7) > -0.6));
+  });
+  return g;
+};
+
+/** Harvest Night: a carved pumpkin with a candle inside */
+B.pumpkin = () => {
+  const g = new THREE.Group();
+  const body = add(g, ball(0.32, 12), '#e8802a', 0, 0.26, -0.2);
+  body.scale.set(1.15, 0.85, 1);
+  for (const a of [0.6, 1.6, 2.6]) add(g, ball(0.2, 8), '#c8601a', Math.cos(a) * 0.15, 0.26, -0.2 + Math.sin(a) * 0.05);
+  add(g, cyl(0.04, 0.05, 0.14, 5), '#4f7a2a', 0, 0.56, -0.2);
+  for (const x of [-0.1, 0.1]) add(g, cone(0.05, 0.08, 3), glow('#ffe060'), x, 0.32, 0.07, Math.PI / 2);
+  add(g, box(0.18, 0.04, 0.02), glow('#ffe060'), 0, 0.2, 0.08);
+  return g;
+};
+
 function noticeBoard(ranking: boolean): THREE.Group {
   const g = new THREE.Group();
   for (const x of [-0.6, 0.6]) add(g, box(0.1, 1.5, 0.1), '#6b4423', x, 0.75, -0.2);

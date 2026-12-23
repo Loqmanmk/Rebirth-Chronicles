@@ -7,6 +7,7 @@ import { createMasterTextures } from '../art/masterArt';
 import { makeShadow } from '../art/terrain';
 import { createBackgrounds } from '../art/titleArt';
 import { createUxTextures } from '../art/uxArt';
+import { createFestivalTextures } from '../art/festivalArt';
 import { DEFAULT_LOOK, ensurePlayerLook } from '../art/playerLook';
 import { createAllTextures } from '../art/textures';
 
@@ -26,6 +27,7 @@ export class BootScene extends Phaser.Scene {
     makeShadow(this);
     createBackgrounds(this);
     createUxTextures(this);
+    createFestivalTextures(this);
     ensurePlayerLook(this, DEFAULT_LOOK);
     this.scene.start('Title');
   }

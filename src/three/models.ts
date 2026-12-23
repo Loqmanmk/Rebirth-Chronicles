@@ -572,6 +572,7 @@ export function buildTrees(spots: Spot[], rng: () => number): THREE.Group {
       li++;
     }
   });
+  leaves.userData.leaves = true;
   g.add(trunks, leaves);
   return g;
 }
@@ -587,6 +588,7 @@ export function buildBushes(spots: Spot[], rng: () => number): THREE.InstancedMe
     m.setMatrixAt(i, dummy.matrix);
     m.setColorAt(i, cols[Math.floor(rng() * cols.length)]);
   });
+  m.userData.leaves = true;
   return m;
 }
 
@@ -671,6 +673,8 @@ export function buildGrass(
     flowerMesh.setMatrixAt(i, dummy.matrix);
     flowerMesh.setColorAt(i, petalCols[i % petalCols.length]);
   });
+  tufts.userData.grass = true;
+  flowerMesh.userData.flowers = true;
   g.add(tufts, flowerMesh);
   return g;
 }

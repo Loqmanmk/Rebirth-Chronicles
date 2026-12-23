@@ -68,6 +68,18 @@ point of the story (with the right level, spells, guild and items). It is not in
 - [x] 3D, part 4: 3D spell effects (glowing fireballs and water bolts that light up the ground, stone spikes, wind gusts, a column of healing light, glowing monster shots)
 - [ ] Step 13 B — Publishing the game online
 
+### More to make the world alive (and to play with friends)
+
+- [x] Step 14 — Day and night, 4 seasons, weather (rain, storms, snow, fog), Winter Festival and Harvest Night (real calendar)
+- [ ] Step 15 — Achievements, daily quests and a daily login reward
+- [ ] Step 16 — Friendships: gifts for villagers, hearts, and side missions (a lost pet, letters to deliver...)
+- [ ] Step 17 — A pet companion that follows you and helps in fights
+- [ ] Step 18 — Fishing and cooking
+- [ ] Step 19 — Decorate your Homestead
+- [ ] Step 20 — Hidden bosses and treasures, photo mode
+- [ ] Step 21 — Rebirth: finish the game, be born again with one power kept (new game+)
+- [ ] Step 22 — Online co-op: play with a friend in the same world
+
 ## Project structure
 
 ```
@@ -93,6 +105,9 @@ src/
   magic/               spell list and spell effects
   systems/progression.ts  levels, ages, stats
   systems/save.ts      save and load (browser storage, one slot per account)
+  systems/clock.ts     time of day, seasons, weather, festivals
+  three/sky3d.ts       sky, sun and moon, rain and snow, seasons in 3D
+  world/festivals.ts   festival decorations
   online/account.ts    Google sign-in, guest play, online saves (Firebase)
   three/World3D.ts     the 3D view: draws the running 2D world in 3D every frame
   three/terrain3d.ts   3D ground, walls, water and lava from the map tiles

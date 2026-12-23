@@ -11,6 +11,7 @@ import type { MapId, WorldMap } from './types';
 import { waystoneFor } from './waystones';
 import { buildUndercroft } from './undercroftMap';
 import { buildVillage } from './villageMap';
+import { addFestival } from './festivals';
 
 const BUILDERS: Record<MapId, () => WorldMap> = {
   village: buildVillage,
@@ -34,6 +35,7 @@ export function buildMap(id: MapId): WorldMap {
     map.npcs.push(stone.npc);
     map.entries.waystone = stone.entry;
   }
+  addFestival(map);
   return map;
 }
 

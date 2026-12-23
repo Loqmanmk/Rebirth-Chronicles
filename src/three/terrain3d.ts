@@ -146,9 +146,26 @@ export function buildTerrain(map: WorldMap, colors: THREE.Color[], time: { value
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
   geo.setIndex(idx);
   geo.computeVertexNormals();
-  const ground = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ vertexColors: true }));
+  // seasons: a colour tint, and snow that settles on flat ground (not on slopes)
+  const season = { uSnow: { value: 0 }, uTint: { value: new THREE.Color(1, 1, 1) } };
+  const groundMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  groundMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uSnow = season.uSnow;
+    shader.uniforms.uTint = season.uTint;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vUp;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvUp = objectNormal.y;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vUp;\nuniform float uSnow;\nuniform vec3 uTint;')
+      .replace(
+        '#include <color_fragment>',
+        '#include <color_fragment>\ndiffuseColor.rgb *= uTint;\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.85, 0.93), uSnow * smoothstep(0.75, 0.95, vUp));',
+      );
+  };
+  const ground = new THREE.Mesh(geo, groundMat);
   ground.receiveShadow = true;
   group.add(ground);
+  group.userData.season = season;
 
   // --- walls: blocks, lighter on the sides, dark on top (one mesh)
   const wallColor = colors[Tile.WALL] ?? new THREE.Color('#6a6478');

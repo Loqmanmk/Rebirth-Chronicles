@@ -6,6 +6,7 @@ import { CreatorScene } from './scenes/CreatorScene';
 import { TitleScene } from './scenes/TitleScene';
 import { UIScene } from './scenes/UIScene';
 import { WorldScene } from './scenes/WorldScene';
+import { memory } from './story/memory';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -31,6 +32,7 @@ const game = new Phaser.Game({
 
 // Handy for debugging from the browser console.
 (window as unknown as { game: Phaser.Game }).game = game;
+if (import.meta.env.DEV) (window as unknown as { memory: typeof memory }).memory = memory;
 
 // Browsers only allow sound after the player pressed a key or clicked.
 for (const type of ['keydown', 'pointerdown']) {

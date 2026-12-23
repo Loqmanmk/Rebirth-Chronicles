@@ -19,6 +19,9 @@ import {
 import { buildTerrain, tileColors } from './terrain3d';
 import { buildModel, hasModel, STATEFUL } from './buildings';
 import { buildMonster, type MonsterRig } from './monsters';
+import { Sky3D } from './sky3d';
+import { clockNow, hasSky } from '../systems/clock';
+import { memory } from '../story/memory';
 import { Tile } from '../art/textures';
 
 /**
@@ -173,6 +176,7 @@ const LIGHT_KEYS: Record<string, number> = {
   beacon: 0xffd060,
   void_crystal: 0xb070ff,
   crystal_core: 0x80c0ff,
+  pumpkin: 0xffa040,
 };
 /** drawn together in shared meshes (very many of them) */
 const NATURE = new Set(['tree', 'pine', 'bush', 'rock', 'fence_h', 'fence_v']);
@@ -282,6 +286,8 @@ export class World3D {
   private sun: THREE.DirectionalLight;
   private hemi: THREE.HemisphereLight;
   private heroLight: THREE.PointLight | null = null;
+  /** day and night, seasons, weather (places with a sky) */
+  private sky: Sky3D | null = null;
   private time = { value: 0 };
   private mirrors = new Map<Phaser.GameObjects.GameObject, Mirror>();
   private modeled = new Map<Phaser.GameObjects.GameObject, THREE.Object3D>();
@@ -339,7 +345,9 @@ export class World3D {
 
     // --- ground
     const tiles = link.scene.textures.get('tiles').getSourceImage() as HTMLCanvasElement;
-    this.scene.add(buildTerrain(map, tileColors(tiles), this.time));
+    const terrain = buildTerrain(map, tileColors(tiles), this.time);
+    this.scene.add(terrain);
+    if (hasSky(map.id) && !dark && !abyss) this.sky = new Sky3D(this.scene, this.hemi, this.sun, terrain.userData.season);
 
     // --- the map's objects: models for the ones we know, the others show as pictures
     const trees: Spot[] = [];
@@ -485,6 +493,7 @@ export class World3D {
     this.sun.position.set(this.cam.x - 9, 24, this.cam.z + 8);
     this.sun.target.position.set(this.cam.x, 0, this.cam.z);
     this.heroLight?.position.set(px, 1.6, pz + 0.4);
+    this.sky?.update(clockNow(memory, this.link.map.id), dt, this.cam.x, this.cam.z, px, pz);
     this.updateHeal(px, pz, dt);
     // in dark places the fog starts just past the hero, whatever the camera distance
     const fog = this.scene.fog as THREE.Fog;

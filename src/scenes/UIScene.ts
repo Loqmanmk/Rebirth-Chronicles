@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { timeLabel, WEATHER_NAMES, type ClockState } from '../systems/clock';
+import { use3D } from '../three/World3D';
 import { sound } from '../audio/sound';
 import { SPELLS, SPELL_BY_ID, type SpellId } from '../magic/spells';
 import type { Stats } from '../systems/progression';
@@ -56,6 +58,13 @@ export class UIScene extends Phaser.Scene {
   private bag!: InventoryPanel;
   private workbench!: CraftPanel;
   private goldLabel!: Phaser.GameObjects.Text;
+  /** day, season, time and weather */
+  private clockLabel!: Phaser.GameObjects.Text;
+  /** classic 2D view: night darkening and falling rain / snow */
+  private nightTint!: Phaser.GameObjects.Rectangle;
+  private weather2d!: Phaser.GameObjects.Particles.ParticleEmitter;
+  private weatherShown = '';
+  private hudWidth = 0;
   private savedNote!: Phaser.GameObjects.Text;
   private questText!: Phaser.GameObjects.Text;
   private chapterText!: Phaser.GameObjects.Text;
@@ -77,6 +86,8 @@ export class UIScene extends Phaser.Scene {
   }
 
   create(data: UIData): void {
+    this.hudWidth = 0;
+    this.weatherShown = '';
     this.touchLayout = false;
     // this scene restarts on every map change: forget the icons of the last run
     this.hearts = [];
@@ -125,6 +136,22 @@ export class UIScene extends Phaser.Scene {
       stroke: '#1a1420',
       strokeThickness: 4,
     });
+
+    this.clockLabel = this.add.text(96, 116, '', {
+      fontFamily: FONT,
+      fontSize: '14px',
+      color: '#c8d8f0',
+      stroke: '#1a1420',
+      strokeThickness: 4,
+    });
+    this.nightTint = this.add.rectangle(0, 0, this.scale.width, this.scale.height, 0x0a1030, 0).setOrigin(0).setDepth(-5);
+    this.weather2d = this.add
+      .particles(0, -10, 'spark', {
+        x: { min: -60, max: this.scale.width + 60 },
+        lifespan: 1400,
+        emitting: false,
+      })
+      .setDepth(-4);
 
     // stats panel (press C)
     const panelBg = this.add
@@ -497,6 +524,7 @@ export class UIScene extends Phaser.Scene {
     }
     const gold = 'Gold: ' + memory.itemCount('gold');
     if (this.goldLabel.text !== gold) this.goldLabel.setText(gold);
+    this.updateClock();
     this.dialogue.update(delta);
     this.meditation.update(delta);
 
@@ -577,6 +605,38 @@ export class UIScene extends Phaser.Scene {
     this.worldMap.toggle(world.mapView());
   }
 
+  /** The clock on the HUD; in the classic 2D view, also the night and the weather. */
+  private updateClock(): void {
+    const c = this.registry.get('clock') as ClockState | undefined;
+    if (!c) return;
+    const sky = this.registry.get('hasSky') !== false;
+    const text = sky
+      ? `Day ${c.day} · ${c.event === 'winter-festival' ? 'Winter Festival' : c.event === 'harvest-night' ? 'Harvest Night' : c.season} · ${timeLabel(c)} · ${WEATHER_NAMES[c.weather]}`
+      : `Day ${c.day} · ${timeLabel(c)}`;
+    this.clockLabel.setX(this.goldLabel.x + this.goldLabel.width + 14);
+    if (this.clockLabel.text !== text) {
+      this.clockLabel.setText(text);
+      this.drawHudBox(Math.max(this.hudWidth, this.clockLabel.x + this.clockLabel.width + 4));
+    }
+
+    // the 3D world draws its own sky; the classic 2D view gets a simple version
+    const flat = !use3D() && sky;
+    this.nightTint.fillAlpha = flat ? (1 - c.light) * 0.5 : 0;
+    const want = flat ? c.weather : 'clear';
+    if (want !== this.weatherShown) {
+      this.weatherShown = want;
+      const w = this.weather2d;
+      w.stop();
+      if (want === 'rain' || want === 'storm') {
+        w.setConfig({ x: { min: -60, max: this.scale.width + 60 }, y: -10, lifespan: 900, speedY: { min: 520, max: 640 }, speedX: -90, scaleX: 0.3, scaleY: 2.2, alpha: 0.5, tint: 0xb8c8e8, frequency: want === 'storm' ? 6 : 12 });
+        w.start();
+      } else if (want === 'snow') {
+        w.setConfig({ x: { min: -60, max: this.scale.width + 60 }, y: -10, lifespan: 7000, speedY: { min: 50, max: 90 }, speedX: { min: -25, max: 25 }, scale: { min: 0.6, max: 1.2 }, alpha: 0.9, tint: 0xffffff, frequency: 30 });
+        w.start();
+      }
+    }
+  }
+
   /** Save, then leave the world for the title screen. */
   private returnToTitle(): void {
     this.game.events.emit('request-save');
@@ -587,7 +647,8 @@ export class UIScene extends Phaser.Scene {
   private drawHudBox(width: number): void {
     this.hudBox.clear();
     this.hudBox.fillStyle(0x07061a, 0.42);
-    this.hudBox.fillRoundedRect(6, 6, width, 130, 8);
+    this.hudWidth = Math.max(this.hudWidth, width);
+    this.hudBox.fillRoundedRect(6, 6, Math.max(width, this.hudWidth), 130, 8);
   }
 
   private drawQuestBox(): void {
