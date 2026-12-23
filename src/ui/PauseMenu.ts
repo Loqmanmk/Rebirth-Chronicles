@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { LEVEL_NAMES, sound } from '../audio/sound';
 import { arrowEnabled, setArrowEnabled } from './ObjectiveMarker';
+import { setUse3D, use3D } from '../three/World3D';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 
@@ -19,7 +20,7 @@ const CONTROLS = [
   ['Pause menu', 'Esc'],
 ];
 
-type Item = 'resume' | 'music' | 'sfx' | 'arrow' | 'controls' | 'title';
+type Item = 'resume' | 'music' | 'sfx' | 'arrow' | 'view' | 'controls' | 'title';
 
 /**
  * Esc: pause the game. Resume, volume levels, the list of controls,
@@ -30,7 +31,7 @@ export class PauseMenu {
   private container: Phaser.GameObjects.Container;
   private controls: Phaser.GameObjects.Container;
   private texts: Phaser.GameObjects.Text[] = [];
-  private items: Item[] = ['resume', 'music', 'sfx', 'arrow', 'controls', 'title'];
+  private items: Item[] = ['resume', 'music', 'sfx', 'arrow', 'view', 'controls', 'title'];
   private selected = 0;
   private showingControls = false;
 
@@ -40,7 +41,7 @@ export class PauseMenu {
   ) {
     const { width, height } = scene.scale;
     const W = 380;
-    const H = 340;
+    const H = 380;
     const dim = scene.add.rectangle(0, 0, width, height, 0x07061a, 0.55).setOrigin(0);
     const bg = scene.add
       .rectangle((width - W) / 2, (height - H) / 2, W, H, 0x1a1420, 0.96)
@@ -125,6 +126,8 @@ export class PauseMenu {
         return `Sound effects:  ◀ ${LEVEL_NAMES[sound.sfxLevel]} ▶`;
       case 'arrow':
         return `Objective arrow:  ${arrowEnabled() ? 'On' : 'Off'}`;
+      case 'view':
+        return `View:  ${use3D() ? '3D' : '2D (classic)'}`;
       case 'controls':
         return 'Controls';
       case 'title':
@@ -171,7 +174,15 @@ export class PauseMenu {
     if (item === 'music') sound.setMusicLevel(sound.musicLevel + d);
     else if (item === 'sfx') sound.setSfxLevel(sound.sfxLevel + d);
     else if (item === 'arrow') setArrowEnabled(!arrowEnabled());
-    else return;
+    else if (item === 'view') {
+      // switching the view reloads the map from the save
+      setUse3D(!use3D());
+      this.open = false;
+      this.container.setVisible(false);
+      this.scene.scene.resume('World');
+      this.scene.game.events.emit('view-changed');
+      return;
+    } else return;
     sound.sfx('select');
     this.draw();
   }
@@ -182,6 +193,7 @@ export class PauseMenu {
     else if (item === 'music') this.volume('music', sound.musicLevel >= 3 ? -3 : 1);
     else if (item === 'sfx') this.volume('sfx', sound.sfxLevel >= 3 ? -3 : 1);
     else if (item === 'arrow') this.volume('arrow', 1);
+    else if (item === 'view') this.volume('view', 1);
     else if (item === 'controls') {
       this.showingControls = true;
       this.controls.setVisible(true);

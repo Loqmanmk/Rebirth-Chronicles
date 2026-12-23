@@ -1,0 +1,882 @@
+import Phaser from 'phaser';
+import * as THREE from 'three';
+import { CHARACTER_STYLES, TILE } from '../art/textures';
+import { FLYERS, type Enemy } from '../entities/Enemy';
+import type { MapObject, NpcSpawn, WorldMap } from '../world/types';
+import {
+  buildBushes,
+  buildCharacter,
+  buildFences,
+  buildGrass,
+  buildHouse,
+  buildPines,
+  buildRocks,
+  buildSign,
+  buildSlime,
+  buildTrees,
+  buildWell,
+  OUTLINE,
+  type CharRig,
+  type Spot,
+} from './models';
+import { buildTerrain, tileColors } from './terrain3d';
+import { Tile } from '../art/textures';
+
+/**
+ * The 3D view of the world.
+ *
+ * The game itself does not change: the 2D world scene still moves everyone,
+ * checks collisions, runs the story... This class only *draws* that world in 3D,
+ * every frame, just before the screen is drawn:
+ *  - the ground, walls, water and lava come from the map's tiles;
+ *  - houses, trees, fences... become 3D models;
+ *  - every character (hero, villagers, Lyra...) gets a 3D body with the same colours;
+ *  - slimes become 3D slimes;
+ *  - everything else (other monsters, spells, signs, numbers...) is shown as a
+ *    standing picture (a "billboard") made from its 2D art, so nothing is missing.
+ * The interface (hearts, bag, dialogue...) is still the 2D interface, drawn on top.
+ */
+
+export interface WorldLink {
+  scene: Phaser.Scene;
+  map: WorldMap;
+  player: Phaser.Physics.Arcade.Sprite & { dead: boolean; attackId: number; level: number };
+  enemies: () => Enemy[];
+  npcs: () => { spawn: NpcSpawn; sprite: Phaser.GameObjects.Image }[];
+  placed: () => { def: MapObject; image: Phaser.GameObjects.Sprite }[];
+  /** 2D objects never drawn in 3D (ground layer, darkness, shadows...) */
+  skip: Set<Phaser.GameObjects.GameObject>;
+}
+
+const VIEW_KEY = 'rc-view';
+
+/** The player's choice: 3D (default) or the classic 2D view. */
+export function use3D(): boolean {
+  try {
+    return localStorage.getItem(VIEW_KEY) !== '2d';
+  } catch {
+    return true;
+  }
+}
+
+export function setUse3D(on: boolean): void {
+  try {
+    localStorage.setItem(VIEW_KEY, on ? '3d' : '2d');
+  } catch {
+    // storage blocked
+  }
+}
+
+// ---------------------------------------------------------------- the renderer (one for the whole game)
+
+class Engine {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly canvas: HTMLCanvasElement;
+  readonly fade: HTMLDivElement;
+  private rect = '';
+
+  constructor(private game: Phaser.Game) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.05;
+    this.canvas = this.renderer.domElement;
+    this.canvas.style.cssText = 'position:fixed;z-index:0;display:none;';
+    document.body.appendChild(this.canvas);
+    // the camera's fade to black and flashes, drawn over the 3D world (under the interface)
+    this.fade = document.createElement('div');
+    this.fade.style.cssText = 'position:fixed;z-index:0;pointer-events:none;opacity:0;display:none;background:#000;';
+    document.body.appendChild(this.fade);
+    // the 2D canvas (interface) sits above the 3D one
+    const c = game.canvas;
+    c.style.position = 'relative';
+    c.style.zIndex = '1';
+  }
+
+  /** Keep the 3D canvas exactly under the 2D one. Returns its size. */
+  fit(): { w: number; h: number } {
+    const r = this.game.canvas.getBoundingClientRect();
+    const key = `${r.left},${r.top},${r.width},${r.height}`;
+    if (key !== this.rect) {
+      this.rect = key;
+      for (const el of [this.canvas, this.fade]) {
+        el.style.left = r.left + 'px';
+        el.style.top = r.top + 'px';
+        el.style.width = r.width + 'px';
+        el.style.height = r.height + 'px';
+      }
+      this.renderer.setSize(Math.max(1, Math.round(r.width)), Math.max(1, Math.round(r.height)), false);
+    }
+    return { w: r.width, h: r.height };
+  }
+
+  show(on: boolean): void {
+    this.canvas.style.display = on ? 'block' : 'none';
+    this.fade.style.display = on ? 'block' : 'none';
+  }
+}
+
+let engine: Engine | null = null;
+
+// ---------------------------------------------------------------- 2D art -> 3D textures
+
+const baseTextures = new WeakMap<Phaser.Textures.Texture, THREE.Texture>();
+const frameTextures = new WeakMap<Phaser.Textures.Texture, Map<string, THREE.Texture>>();
+
+function baseOf(tex: Phaser.Textures.Texture): THREE.Texture {
+  let t = baseTextures.get(tex);
+  if (!t) {
+    const src = tex.getSourceImage() as HTMLCanvasElement | HTMLImageElement;
+    t = src instanceof HTMLCanvasElement ? new THREE.CanvasTexture(src) : new THREE.Texture(src);
+    t.magFilter = THREE.NearestFilter;
+    t.minFilter = THREE.NearestFilter;
+    t.generateMipmaps = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.needsUpdate = true;
+    baseTextures.set(tex, t);
+  }
+  return t;
+}
+
+/** The texture of one frame of a 2D picture (shares the picture's image on the graphics card). */
+function frameTexture(frame: Phaser.Textures.Frame, flipX: boolean): THREE.Texture {
+  const tex = frame.texture;
+  let map = frameTextures.get(tex);
+  if (!map) frameTextures.set(tex, (map = new Map()));
+  const key = frame.name + (flipX ? '|f' : '');
+  let t = map.get(key);
+  if (!t) {
+    const base = baseOf(tex);
+    t = base.clone();
+    const src = frame.source;
+    const W = src.width;
+    const H = src.height;
+    t.repeat.set((flipX ? -frame.cutWidth : frame.cutWidth) / W, frame.cutHeight / H);
+    t.offset.set((flipX ? frame.cutX + frame.cutWidth : frame.cutX) / W, 1 - (frame.cutY + frame.cutHeight) / H);
+    map.set(key, t);
+  }
+  return t;
+}
+
+// ---------------------------------------------------------------- what each 2D thing becomes
+
+const SKIP_KEYS = new Set(['shadow', 'darkness', '__DEFAULT', '__MISSING', '__WHITE']);
+/** flat on the ground instead of standing */
+const FLAT_KEYS = new Set(['ring', 'slash']);
+const LIGHT_KEYS: Record<string, number> = {
+  torch: 0xffa040,
+  brazier: 0xff8a30,
+  campfire: 0xff9a40,
+  lamp: 0xffd080,
+  sacred_flame: 0xffc060,
+  beacon: 0xffd060,
+  void_crystal: 0xb070ff,
+  crystal_core: 0x80c0ff,
+};
+const MODELED = new Set(['house_red', 'house_blue', 'house_green', 'tree', 'pine', 'bush', 'rock', 'fence_h', 'fence_v', 'well', 'sign']);
+
+interface CharMirror {
+  kind: 'char';
+  rig: CharRig;
+  key: string;
+  x: number;
+  z: number;
+  yaw: number;
+  walk: number;
+  swing: number;
+  lastAttack: number;
+  seen: number;
+}
+interface SlimeMirror {
+  kind: 'slime';
+  root: THREE.Group;
+  blob: THREE.Mesh;
+  x: number;
+  z: number;
+  squash: number;
+  seen: number;
+}
+interface BoardMirror {
+  kind: 'board';
+  mesh: THREE.Mesh;
+  mat: THREE.MeshLambertMaterial;
+  seen: number;
+}
+interface SpriteMirror {
+  kind: 'sprite';
+  sprite: THREE.Sprite;
+  mat: THREE.SpriteMaterial;
+  text?: { tex: THREE.CanvasTexture; last: string };
+  seen: number;
+}
+interface FlatMirror {
+  kind: 'flat';
+  mesh: THREE.Mesh;
+  mat: THREE.MeshBasicMaterial;
+  seen: number;
+}
+type Mirror = CharMirror | SlimeMirror | BoardMirror | SpriteMirror | FlatMirror;
+
+const PLANE = new THREE.PlaneGeometry(1, 1);
+const DISC = new THREE.CircleGeometry(1, 32);
+const WHITE = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+  t.needsUpdate = true;
+  return t;
+})();
+
+const STAGE_BODY: Record<string, { size: number; head: number }> = {
+  player: { size: 0.74, head: 1.22 },
+  player_teen: { size: 0.88, head: 1.1 },
+};
+
+export class World3D {
+  private scene = new THREE.Scene();
+  private camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 220);
+  private sun: THREE.DirectionalLight;
+  private hemi: THREE.HemisphereLight;
+  private heroLight: THREE.PointLight | null = null;
+  private time = { value: 0 };
+  private mirrors = new Map<Phaser.GameObjects.GameObject, Mirror>();
+  private modeled = new Map<Phaser.GameObjects.GameObject, THREE.Object3D>();
+  private particles: THREE.Sprite[] = [];
+  private frameNo = 0;
+  private cam = { x: 0, z: 0, ready: false };
+  private readonly pitch = 0.86;
+  private readonly dist = 14.5;
+  private readonly lean = 0.86 * 0.55;
+  private rayHelper = new THREE.Vector3();
+  private disposed = false;
+  private enemySet = new Set<Phaser.GameObjects.GameObject>();
+
+  constructor(private link: WorldLink) {
+    engine ??= new Engine(link.scene.game);
+    const map = link.map;
+
+    // --- light and sky, by place
+    const dark = !!map.dark;
+    const abyss = map.id === 'abyss';
+    const sky = map.id === 'skyhaven';
+    const volcanic = map.id === 'drake';
+    const bg = dark ? '#07060c' : abyss ? '#120a1e' : sky ? '#8cc4f0' : volcanic ? '#3a2a30' : '#9ccbe8';
+    this.scene.background = new THREE.Color(bg);
+    this.scene.fog = dark ? new THREE.Fog(bg, 9, 26) : new THREE.Fog(bg, sky ? 40 : 30, sky ? 90 : 70);
+    this.hemi = new THREE.HemisphereLight(
+      abyss ? 0x8a6ad8 : volcanic ? 0xffc0a0 : 0xcfeaff,
+      abyss ? 0x201030 : volcanic ? 0x402020 : 0x5a7a3a,
+      dark ? 0.6 : abyss ? 0.9 : 1.5,
+    );
+    this.sun = new THREE.DirectionalLight(volcanic ? 0xffc8a0 : 0xfff0d0, dark ? 0.25 : abyss ? 0.8 : 2.3);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = -20;
+    sc.right = 20;
+    sc.top = 20;
+    sc.bottom = -20;
+    sc.near = 1;
+    sc.far = 70;
+    this.sun.shadow.bias = -0.0008;
+    this.sun.shadow.normalBias = 0.03;
+    this.scene.add(this.hemi, this.sun, this.sun.target);
+    if (dark || abyss) {
+      // you carry a light in dark places
+      this.heroLight = new THREE.PointLight(abyss ? 0xd8c0ff : 0xffd8a0, dark ? 9 : 5, dark ? 9 : 12, 1.4);
+      this.scene.add(this.heroLight);
+    }
+
+    // --- ground
+    const tiles = link.scene.textures.get('tiles').getSourceImage() as HTMLCanvasElement;
+    this.scene.add(buildTerrain(map, tileColors(tiles), this.time));
+
+    // --- the map's objects: models for the ones we know, the others show as pictures
+    const trees: Spot[] = [];
+    const pines: Spot[] = [];
+    const bushes: Spot[] = [];
+    const rocks: Spot[] = [];
+    const fences: { x: number; z: number; vertical: boolean }[] = [];
+    let seed = 3;
+    const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    let lights = 0;
+    for (const { def, image } of link.placed()) {
+      const x = def.x / TILE;
+      const z = def.y / TILE;
+      if (LIGHT_KEYS[def.key] !== undefined && lights < 8) {
+        lights++;
+        const l = new THREE.PointLight(LIGHT_KEYS[def.key], dark ? 6 : 3, 7, 1.5);
+        l.position.set(x, 1.3, z - 0.2);
+        this.scene.add(l);
+      }
+      if (!MODELED.has(def.key)) continue;
+      let obj: THREE.Object3D | null = null;
+      if (def.key.startsWith('house')) {
+        obj = buildHouse(def.key);
+        obj.position.set(x, 0, z - 0.3);
+      } else if (def.key === 'tree') {
+        trees.push({ x, z: z - 0.3, s: 0.9 + rng() * 0.35, rot: rng() * 6.28 });
+      } else if (def.key === 'pine') {
+        pines.push({ x, z: z - 0.3, s: 0.85 + rng() * 0.3, rot: rng() * 6.28 });
+      } else if (def.key === 'bush') {
+        bushes.push({ x, z: z - 0.4, s: 0.9 + rng() * 0.3, rot: rng() * 6.28 });
+      } else if (def.key === 'rock') {
+        rocks.push({ x, z: z - 0.4, s: 0.8 + rng() * 0.4, rot: rng() * 6.28 });
+      } else if (def.key === 'fence_h') {
+        fences.push({ x: x - 0.5, z: z - 0.1, vertical: false });
+      } else if (def.key === 'fence_v') {
+        fences.push({ x, z: z - 1, vertical: true });
+      } else if (def.key === 'well') {
+        obj = buildWell();
+        obj.position.set(x, 0, z - 0.4);
+      } else if (def.key === 'sign') {
+        obj = buildSign();
+        obj.position.set(x, 0, z - 0.3);
+      }
+      if (obj) {
+        this.scene.add(obj);
+        this.modeled.set(image, obj);
+      } else {
+        this.modeled.set(image, new THREE.Object3D()); // part of a shared mesh
+      }
+    }
+    if (trees.length) this.scene.add(buildTrees(trees, rng));
+    if (pines.length) this.scene.add(buildPines(pines));
+    if (bushes.length) this.scene.add(buildBushes(bushes, rng));
+    if (rocks.length) this.scene.add(buildRocks(rocks));
+    const fenceMesh = buildFences(fences);
+    if (fenceMesh) this.scene.add(fenceMesh);
+
+    // grass blades and flowers on grassy tiles
+    const tufts: Spot[] = [];
+    const flowers: Spot[] = [];
+    for (let z = 0; z < map.height; z++) {
+      for (let x = 0; x < map.width; x++) {
+        const t = map.ground[z][x];
+        if (t === Tile.GRASS || t === Tile.GRASS_TUFT || t === Tile.GRASS_FLOWER || t === Tile.FOREST || t === Tile.FOREST_FERN) {
+          const n = t === Tile.GRASS_TUFT || t === Tile.FOREST_FERN ? 4 : rng() < 0.5 ? 1 : 0;
+          for (let i = 0; i < n; i++) tufts.push({ x: x + rng(), z: z + rng(), s: 0.8 + rng() * 0.6, rot: rng() * 6.28 });
+          if (t === Tile.GRASS_FLOWER) for (let i = 0; i < 3; i++) flowers.push({ x: x + rng(), z: z + rng(), s: 0.8 + rng() * 0.5, rot: rng() * 6.28 });
+        }
+      }
+    }
+    if (tufts.length || flowers.length) this.scene.add(buildGrass(tufts, flowers, this.time));
+
+    // particles of the 2D effects (sparks...)
+    for (let i = 0; i < 260; i++) {
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false }));
+      s.visible = false;
+      this.particles.push(s);
+      this.scene.add(s);
+    }
+
+    engine.show(true);
+  }
+
+  // ---------------------------------------------------------------- every frame
+
+  sync(delta: number): void {
+    if (this.disposed || !engine) return;
+    const dt = Math.min(0.05, delta / 1000);
+    this.time.value += dt;
+    this.frameNo++;
+    const { w, h } = engine.fit();
+    if (this.camera.aspect !== w / Math.max(1, h)) {
+      this.camera.aspect = w / Math.max(1, h);
+      this.camera.updateProjectionMatrix();
+    }
+
+    // --- camera: follows the hero like the 2D camera, from the south and above
+    const p = this.link.player;
+    const px = p.x / TILE;
+    const pz = (p.y + p.displayHeight / 2 - 2) / TILE;
+    if (!this.cam.ready) {
+      this.cam.x = px;
+      this.cam.z = pz;
+      this.cam.ready = true;
+    }
+    this.cam.x += (px - this.cam.x) * Math.min(1, dt * 7);
+    this.cam.z += (pz - this.cam.z) * Math.min(1, dt * 7);
+    const cam2d = this.link.scene.cameras.main;
+    let sx = 0;
+    let sz = 0;
+    if (cam2d.shakeEffect.isRunning) {
+      const k = cam2d.shakeEffect.intensity.x * 40;
+      sx = (Math.random() - 0.5) * k;
+      sz = (Math.random() - 0.5) * k;
+    }
+    this.camera.position.set(this.cam.x + sx, Math.sin(this.pitch) * this.dist, this.cam.z + Math.cos(this.pitch) * this.dist + sz);
+    this.camera.lookAt(this.cam.x + sx, 0.6, this.cam.z + sz);
+    this.camera.updateMatrixWorld();
+    this.sun.position.set(this.cam.x - 9, 24, this.cam.z + 8);
+    this.sun.target.position.set(this.cam.x, 0, this.cam.z);
+    this.heroLight?.position.set(px, 1.6, pz + 0.4);
+
+    // --- fade to black and flashes of the 2D camera
+    type Fx = { isRunning: boolean; isComplete?: boolean; alpha: number; red: number; green: number; blue: number };
+    const fade = cam2d.fadeEffect as unknown as Fx;
+    const flash = cam2d.flashEffect as unknown as Fx;
+    let alpha = 0;
+    let color = '#000';
+    if (fade.isRunning || fade.isComplete) {
+      alpha = fade.alpha;
+      color = `rgb(${fade.red},${fade.green},${fade.blue})`;
+    }
+    if (flash.isRunning && flash.alpha > alpha) {
+      alpha = flash.alpha;
+      color = `rgb(${flash.red},${flash.green},${flash.blue})`;
+    }
+    engine.fade.style.opacity = String(alpha);
+    engine.fade.style.background = color;
+
+    // --- mirror every 2D thing
+    this.enemySet = new Set(this.link.enemies());
+    const npcSprites = new Set(this.link.npcs().map((n) => n.sprite as Phaser.GameObjects.GameObject));
+    let particleIndex = 0;
+    for (const obj of this.link.scene.children.list) {
+      if (this.link.skip.has(obj)) continue;
+      const modeled = this.modeled.get(obj);
+      if (modeled) {
+        modeled.visible = (obj as Phaser.GameObjects.Image).visible;
+        continue;
+      }
+      if (obj instanceof Phaser.GameObjects.Particles.ParticleEmitter) {
+        particleIndex = this.mirrorParticles(obj, particleIndex);
+        continue;
+      }
+      const vis = obj as unknown as Phaser.GameObjects.Components.Visible & Phaser.GameObjects.Components.Alpha;
+      if (!obj.active || !vis.visible || vis.alpha <= 0.01) continue;
+      if (obj instanceof Phaser.GameObjects.Text) this.mirrorText(obj);
+      else if (obj instanceof Phaser.GameObjects.Rectangle) this.mirrorRect(obj);
+      else if (obj instanceof Phaser.GameObjects.Ellipse) this.mirrorEllipse(obj);
+      else if (obj instanceof Phaser.GameObjects.Image || obj instanceof Phaser.GameObjects.Sprite) {
+        const key = obj.texture.key;
+        if (SKIP_KEYS.has(key)) continue;
+        if (CHARACTER_STYLES[key]) this.mirrorCharacter(obj, obj === p, dt);
+        else if (this.enemySet.has(obj) && ((obj as Enemy).kind === 'slime' || (obj as Enemy).kind === 'king')) this.mirrorSlime(obj as Enemy, dt);
+        else if (FLAT_KEYS.has(key)) this.mirrorFlat(obj);
+        else if (this.enemySet.has(obj)) this.mirrorBoard(obj, FLYERS.has((obj as Enemy).kind) ? 0.7 : 0, true);
+        else if (obj.originY >= 0.9 || npcSprites.has(obj)) this.mirrorBoard(obj, 0, false);
+        else this.mirrorSprite(obj, 0.6);
+      }
+    }
+    for (let i = particleIndex; i < this.particles.length; i++) this.particles[i].visible = false;
+
+    // remove what disappeared
+    for (const [obj, m] of this.mirrors) {
+      if (m.seen === this.frameNo) continue;
+      if (obj.active && m.kind !== 'sprite' && m.kind !== 'flat') {
+        // still there, only hidden: keep it for later
+        this.hide(m);
+        continue;
+      }
+      this.remove(m);
+      this.mirrors.delete(obj);
+    }
+
+    engine.renderer.render(this.scene, this.camera);
+  }
+
+  // ---------------------------------------------------------------- helpers
+
+  /** A point that looks like the 2D position, lifted toward the camera (for effects and numbers). */
+  private lifted(x2d: number, y2d: number, lift: number, out: THREE.Vector3): THREE.Vector3 {
+    out.set(x2d / TILE, 0, y2d / TILE);
+    this.rayHelper.copy(this.camera.position).sub(out).normalize();
+    return out.addScaledVector(this.rayHelper, lift / this.rayHelper.y);
+  }
+
+  private hide(m: Mirror): void {
+    if (m.kind === 'char') m.rig.root.visible = false;
+    else if (m.kind === 'slime') m.root.visible = false;
+    else if (m.kind === 'board') m.mesh.visible = false;
+    else if (m.kind === 'sprite') m.sprite.visible = false;
+    else m.mesh.visible = false;
+  }
+
+  private remove(m: Mirror): void {
+    if (m.kind === 'char') this.scene.remove(m.rig.root);
+    else if (m.kind === 'slime') this.scene.remove(m.root);
+    else if (m.kind === 'board') {
+      this.scene.remove(m.mesh);
+      m.mat.dispose();
+    } else if (m.kind === 'sprite') {
+      this.scene.remove(m.sprite);
+      m.mat.dispose();
+      m.text?.tex.dispose();
+    } else {
+      this.scene.remove(m.mesh);
+      m.mat.dispose();
+    }
+  }
+
+  // ---------------------------------------------------------------- characters
+
+  private mirrorCharacter(obj: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image, isPlayer: boolean, dt: number): void {
+    const key = obj.texture.key;
+    let m = this.mirrors.get(obj) as CharMirror | undefined;
+    if (m && m.key !== key) {
+      // the hero grew up or changed their look
+      this.scene.remove(m.rig.root);
+      m = undefined;
+    }
+    const feetZ = (obj.y + (1 - obj.originY) * obj.displayHeight - (obj.originY < 0.9 ? 2 : 0)) / TILE;
+    const x = obj.x / TILE;
+    if (!m) {
+      const st = CHARACTER_STYLES[key];
+      const body = STAGE_BODY[key] ?? (st.adult ? { size: 1, head: 1 } : { size: 0.74, head: 1.22 });
+      const rig = buildCharacter({
+        skin: st.palette.skin,
+        hair: st.palette.hair,
+        hairStyle: st.hairStyle,
+        outfit: st.palette.tunic,
+        pants: st.palette.pants,
+        size: body.size,
+        headScale: body.head,
+        sword: isPlayer ? (key === 'player' ? 'wood' : 'steel') : undefined,
+      });
+      if (isPlayer) addSilhouette(rig);
+      this.scene.add(rig.root);
+      m = { kind: 'char', rig, key, x, z: feetZ, yaw: 0, walk: 0, swing: 0, lastAttack: -1, seen: 0 };
+      this.mirrors.set(obj, m);
+    }
+    m.seen = this.frameNo;
+    const rig = m.rig;
+    rig.root.visible = isPlayer ? (obj as Phaser.GameObjects.Sprite).alpha > 0.5 : true;
+
+    // walking: how far it moved since the last frame
+    const moved = Math.hypot(x - m.x, feetZ - m.z);
+    const speed = dt > 0 ? moved / dt : 0;
+    m.x = x;
+    m.z = feetZ;
+    const walking = speed > 0.4 && speed < 30;
+    if (walking) m.walk += dt * (speed > 5.2 ? 13 : 9.5);
+
+    // facing: from the 2D frame (down / up / side) and the mirror flag
+    const frame = obj.frame.name;
+    const target = frame.startsWith('up') ? Math.PI : frame.startsWith('side') ? (obj.flipX ? -Math.PI / 2 : Math.PI / 2) : 0;
+    m.yaw = turnTo(m.yaw, target, Math.min(1, dt * 16));
+    rig.root.position.set(x, 0, feetZ);
+    rig.root.rotation.set(0, m.yaw, 0);
+
+    // the hero's sword swing
+    rig.armR.userData.busy = false;
+    rig.body.rotation.y = 0;
+    if (isPlayer) {
+      const p = this.link.player;
+      if (p.attackId !== m.lastAttack) {
+        if (m.lastAttack !== -1) m.swing = 0.22;
+        m.lastAttack = p.attackId;
+      }
+      if (m.swing > 0) {
+        m.swing -= dt;
+        const k = 1 - Math.max(0, m.swing) / 0.22;
+        const ease = 1 - Math.pow(1 - k, 3);
+        rig.armR.userData.busy = true;
+        rig.armR.rotation.x = -1.5;
+        rig.body.rotation.y = 1.0 - ease * 2.0;
+      }
+      if (p.dead) {
+        rig.root.rotation.x = -Math.PI / 2;
+        rig.root.position.y = 0.25;
+      }
+    }
+    animateRig(rig, m.walk, walking ? 1 : 0, this.time.value + x);
+  }
+
+  // ---------------------------------------------------------------- slimes
+
+  private mirrorSlime(e: Enemy, dt: number): void {
+    let m = this.mirrors.get(e) as SlimeMirror | undefined;
+    const x = e.x / TILE;
+    const z = (e.y + e.displayHeight * 0.4) / TILE;
+    if (!m) {
+      const king = e.kind === 'king';
+      const tint = e.tintTopLeft;
+      const color = tint !== 0xffffff ? '#' + tint.toString(16).padStart(6, '0') : king ? '#58b8e8' : '#6ad04a';
+      const { root, blob } = buildSlime(color);
+      if (king) {
+        const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.16, 5, 1, true), new THREE.MeshToonMaterial({ color: 0xffd34a, side: THREE.DoubleSide }));
+        crown.position.set(0, 0.42, 0);
+        blob.add(crown);
+      }
+      this.scene.add(root);
+      m = { kind: 'slime', root, blob, x, z, squash: 1, seen: 0 };
+      this.mirrors.set(e, m);
+    }
+    m.seen = this.frameNo;
+    const moved = Math.hypot(x - m.x, z - m.z);
+    const speed = dt > 0 ? moved / dt : 0;
+    if (speed > 0.5) m.root.rotation.y = turnTo(m.root.rotation.y, Math.atan2(x - m.x, z - m.z), Math.min(1, dt * 10));
+    m.x = x;
+    m.z = z;
+    const size = e.displayWidth / 16;
+    const dying = e.scaleY < e.scaleX * 0.95; // the squish when it dies
+    m.squash += ((speed > 0.5 ? 1.2 : 0.95 + Math.sin(this.time.value * 6 + x) * 0.05) - m.squash) * Math.min(1, dt * 10);
+    m.root.position.set(x, 0, z);
+    m.root.scale.set(size, size * (dying ? e.scaleY / e.scaleX : 1), size);
+    m.root.visible = e.alpha > 0.05;
+    m.blob.scale.set(1 / Math.sqrt(m.squash), 0.78 * m.squash, 1 / Math.sqrt(m.squash));
+    const mat = m.blob.material as THREE.MeshToonMaterial;
+    if (e.tintFill) mat.emissive.setRGB(1, 1, 1);
+    else mat.emissive.copy(mat.color).multiplyScalar(0.18);
+  }
+
+  // ---------------------------------------------------------------- standing pictures
+
+  private mirrorBoard(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite, lift: number, actor: boolean): void {
+    let m = this.mirrors.get(obj) as BoardMirror | undefined;
+    if (!m) {
+      const mat = new THREE.MeshLambertMaterial({ alphaTest: 0.5, side: THREE.DoubleSide });
+      const mesh = new THREE.Mesh(PLANE, mat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = false;
+      this.scene.add(mesh);
+      m = { kind: 'board', mesh, mat, seen: 0 };
+      this.mirrors.set(obj, m);
+    }
+    m.seen = this.frameNo;
+    const tex = frameTexture(obj.frame, obj.flipX);
+    if (m.mat.map !== tex) {
+      m.mat.map = tex;
+      m.mat.needsUpdate = true;
+    }
+    applyTint(m.mat, obj);
+    const w = obj.displayWidth / TILE;
+    const h = obj.displayHeight / TILE;
+    // where it touches the ground
+    const feet = actor ? obj.y + (1 - obj.originY) * obj.displayHeight : obj.y;
+    const mesh = m.mesh;
+    mesh.visible = true;
+    mesh.scale.set(w, h, 1);
+    // stand up, leaning back a little so the 2D art is not squashed by the camera angle
+    mesh.rotation.set(-this.lean, 0, -obj.rotation);
+    const cy = (0.5 - (actor ? 0 : 1 - obj.originY)) * h;
+    mesh.position.set(obj.x / TILE + (0.5 - obj.originX) * w, lift + cy * Math.cos(this.lean), feet / TILE - cy * Math.sin(this.lean));
+  }
+
+  /** Effects, projectiles, icons: a picture that always faces the camera. */
+  private mirrorSprite(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite, lift: number): void {
+    const m = this.spriteMirror(obj);
+    const tex = frameTexture(obj.frame, obj.flipX);
+    if (m.mat.map !== tex) {
+      m.mat.map = tex;
+      m.mat.needsUpdate = true;
+    }
+    this.placeSprite(m, obj, lift);
+  }
+
+  private mirrorText(obj: Phaser.GameObjects.Text): void {
+    const m = this.spriteMirror(obj);
+    const sig = obj.text + '|' + obj.style.color + '|' + obj.canvas.width;
+    if (!m.text) {
+      const tex = new THREE.CanvasTexture(obj.canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.minFilter = THREE.LinearFilter;
+      tex.generateMipmaps = false;
+      m.text = { tex, last: '' };
+      m.mat.map = tex;
+      m.mat.needsUpdate = true;
+    }
+    if (m.text.last !== sig) {
+      m.text.last = sig;
+      m.text.tex.needsUpdate = true;
+    }
+    m.sprite.renderOrder = 10;
+    m.mat.depthTest = false;
+    this.placeSprite(m, obj, 1.4);
+  }
+
+  private mirrorRect(obj: Phaser.GameObjects.Rectangle): void {
+    const m = this.spriteMirror(obj);
+    if (m.mat.map !== WHITE) {
+      m.mat.map = WHITE;
+      m.mat.needsUpdate = true;
+    }
+    this.placeSprite(m, obj, 1.3, obj.fillColor, obj.fillAlpha);
+    m.sprite.renderOrder = 9;
+    m.mat.depthTest = false;
+  }
+
+  private spriteMirror(obj: Phaser.GameObjects.GameObject): SpriteMirror {
+    let m = this.mirrors.get(obj) as SpriteMirror | undefined;
+    if (!m) {
+      const mat = new THREE.SpriteMaterial({ transparent: true, depthWrite: false });
+      const sprite = new THREE.Sprite(mat);
+      this.scene.add(sprite);
+      m = { kind: 'sprite', sprite, mat, seen: 0 };
+      this.mirrors.set(obj, m);
+    }
+    m.seen = this.frameNo;
+    return m;
+  }
+
+  private placeSprite(
+    m: SpriteMirror,
+    obj: {
+      x: number;
+      y: number;
+      rotation: number;
+      originX: number;
+      originY: number;
+      alpha: number;
+      blendMode: number | string | Phaser.BlendModes;
+      displayWidth: number;
+      displayHeight: number;
+      tintTopLeft?: number;
+      tintFill?: boolean;
+    },
+    lift: number,
+    color?: number,
+    alpha = 1,
+  ): void {
+    const s = m.sprite;
+    s.visible = true;
+    this.lifted(obj.x, obj.y, lift, s.position);
+    // things lifted toward the camera look a little bigger: shrink them back
+    const scale = this.camera.position.distanceTo(s.position) / this.camera.position.distanceTo(this.rayHelper.set(obj.x / TILE, 0, obj.y / TILE));
+    s.scale.set((obj.displayWidth / TILE) * scale, (obj.displayHeight / TILE) * scale, 1);
+    s.center.set(obj.originX, 1 - obj.originY);
+    m.mat.rotation = -obj.rotation;
+    m.mat.opacity = obj.alpha * alpha;
+    m.mat.color.set(color ?? (obj.tintTopLeft !== undefined && !obj.tintFill ? obj.tintTopLeft : 0xffffff));
+    const additive = obj.blendMode === Phaser.BlendModes.ADD;
+    m.mat.blending = additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+  }
+
+  /** Rings and sword slashes: flat on the ground. */
+  private mirrorFlat(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite): void {
+    let m = this.mirrors.get(obj) as FlatMirror | undefined;
+    if (!m) {
+      const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending });
+      const mesh = new THREE.Mesh(PLANE, mat);
+      mesh.renderOrder = 5;
+      this.scene.add(mesh);
+      m = { kind: 'flat', mesh, mat, seen: 0 };
+      this.mirrors.set(obj, m);
+    }
+    m.seen = this.frameNo;
+    const tex = frameTexture(obj.frame, obj.flipX);
+    if (m.mat.map !== tex) {
+      m.mat.map = tex;
+      m.mat.needsUpdate = true;
+    }
+    m.mat.opacity = obj.alpha;
+    m.mat.color.set(obj.tintTopLeft);
+    const mesh = m.mesh;
+    mesh.visible = true;
+    const slash = obj.texture.key === 'slash';
+    mesh.position.set(obj.x / TILE, slash ? 0.55 : 0.08, (obj.y + (slash ? 4 : 0)) / TILE);
+    mesh.rotation.set(-Math.PI / 2, 0, -obj.rotation);
+    mesh.scale.set((obj.displayWidth / TILE) * (slash ? 1.5 : 1), (obj.displayHeight / TILE) * (slash ? 1.5 : 1), 1);
+  }
+
+  /** Warning circles of boss slams: drawn on the ground. */
+  private mirrorEllipse(obj: Phaser.GameObjects.Ellipse): void {
+    let m = this.mirrors.get(obj) as FlatMirror | undefined;
+    if (!m) {
+      const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
+      const mesh = new THREE.Mesh(DISC, mat);
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.renderOrder = 4;
+      this.scene.add(mesh);
+      m = { kind: 'flat', mesh, mat, seen: 0 };
+      this.mirrors.set(obj, m);
+    }
+    m.seen = this.frameNo;
+    m.mat.color.set(obj.fillColor);
+    m.mat.opacity = obj.fillAlpha * obj.alpha * 1.6;
+    m.mesh.visible = true;
+    m.mesh.position.set(obj.x / TILE, 0.06, obj.y / TILE);
+    m.mesh.scale.set(obj.displayWidth / 2 / TILE, obj.displayWidth / 2 / TILE, 1);
+  }
+
+  private mirrorParticles(emitter: Phaser.GameObjects.Particles.ParticleEmitter, index: number): number {
+    if (!emitter.visible) return index;
+    emitter.forEachAlive((pt) => {
+      if (index >= this.particles.length) return;
+      const s = this.particles[index++];
+      const frame = pt.frame;
+      const mat = s.material;
+      const tex = frameTexture(frame, false);
+      if (mat.map !== tex) {
+        mat.map = tex;
+        mat.needsUpdate = true;
+      }
+      mat.color.set(pt.tint);
+      mat.opacity = pt.alpha;
+      mat.blending = emitter.blendMode === Phaser.BlendModes.ADD ? THREE.AdditiveBlending : THREE.NormalBlending;
+      this.lifted(pt.x + emitter.x, pt.y + emitter.y, 0.7, s.position);
+      s.scale.set((frame.width / TILE) * pt.scaleX, (frame.height / TILE) * pt.scaleY, 1);
+      s.visible = true;
+    }, this);
+    return index;
+  }
+
+  // ---------------------------------------------------------------- cleanup
+
+  dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
+    this.scene.traverse((o) => {
+      if (o instanceof THREE.Mesh && o.geometry !== PLANE && o.geometry !== DISC) o.geometry.dispose();
+    });
+    this.mirrors.clear();
+    engine?.show(false);
+    engine?.renderer.renderLists.dispose();
+  }
+}
+
+// ---------------------------------------------------------------- small helpers
+
+function turnTo(current: number, target: number, k: number): number {
+  let d = target - current;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return current + d * k;
+}
+
+function applyTint(mat: THREE.MeshLambertMaterial, obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite): void {
+  if (obj.tintFill) {
+    mat.color.set(0x000000);
+    mat.emissive.set(obj.tintTopLeft);
+  } else {
+    mat.color.set(obj.tintTopLeft);
+    mat.emissive.set(0x000000);
+  }
+  const a = obj.alpha;
+  const fading = a < 0.98;
+  if (mat.transparent !== fading) {
+    mat.transparent = fading;
+    mat.needsUpdate = true;
+  }
+  mat.opacity = a;
+}
+
+function animateRig(rig: CharRig, walk: number, amount: number, t: number): void {
+  const s = Math.sin(walk);
+  rig.legL.rotation.x = s * 0.75 * amount;
+  rig.legR.rotation.x = -s * 0.75 * amount;
+  rig.armL.rotation.x = -s * 0.6 * amount;
+  if (rig.armR.userData.busy !== true) rig.armR.rotation.x = s * 0.6 * amount;
+  rig.body.position.y = Math.abs(Math.cos(walk)) * 0.07 * amount + Math.sin(t * 2.2) * 0.012 * (1 - amount);
+  rig.head.rotation.z = Math.sin(t * 1.3) * 0.03 * (1 - amount);
+  if (rig.tail) rig.tail.rotation.x = 0.2 + Math.sin(walk) * 0.25 * amount + Math.sin(t * 2) * 0.05;
+}
+
+/** A violet silhouette shows the hero when a house or tree is in front of them. */
+function addSilhouette(rig: CharRig): void {
+  const ghost = new THREE.MeshBasicMaterial({ color: 0x8a6ad8, depthFunc: THREE.GreaterDepth, depthWrite: false });
+  const meshes: THREE.Mesh[] = [];
+  rig.root.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || o.material === OUTLINE) return;
+    o.renderOrder = 2;
+    if (!o.userData.noOutline) meshes.push(o);
+  });
+  for (const m of meshes) {
+    const g = new THREE.Mesh(m.geometry, ghost);
+    g.renderOrder = 1;
+    g.userData.noOutline = true;
+    m.add(g);
+  }
+}

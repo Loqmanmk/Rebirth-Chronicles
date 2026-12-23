@@ -20,6 +20,7 @@ import { nextStep } from '../world/routes';
 import { consume } from '../input/touch';
 import { currentTarget } from '../story/targets';
 import { ObjectiveMarker } from '../ui/ObjectiveMarker';
+import { World3D, use3D } from '../three/World3D';
 import type { MapView } from '../ui/WorldMapPanel';
 import type { Conditional, MapId, MapObject, NpcSpawn, WorldMap } from '../world/types';
 
@@ -111,6 +112,8 @@ export class WorldScene extends Phaser.Scene {
   private objectivePoint: { x: number; y: number } | null = null;
   private nextObjectiveCheck = 0;
   private nextMusicCheck = 0;
+  /** the 3D view of this map (null in the classic 2D view) */
+  private world3d: World3D | null = null;
 
   constructor() {
     super('World');
@@ -307,6 +310,29 @@ export class WorldScene extends Phaser.Scene {
     cam.fadeIn(700, 0, 0, 0);
     this.arrivedAt = this.time.now;
 
+    // --- the 3D view: the game runs as before, World3D draws it in 3D every frame
+    if (use3D()) {
+      const skip = new Set<Phaser.GameObjects.GameObject>([this.ground, this.playerShadow]);
+      if (this.darkness) skip.add(this.darkness);
+      this.world3d = new World3D({
+        scene: this,
+        map,
+        player: this.player,
+        enemies: () => this.enemies,
+        npcs: () => this.npcs,
+        placed: () => this.placed,
+        skip,
+      });
+      cam.setAlpha(0); // the 2D world is not drawn (but its fades and shakes still run)
+      const draw3d = (_t: number, delta: number) => this.world3d?.sync(delta);
+      this.events.on('postupdate', draw3d);
+      this.events.once('shutdown', () => {
+        this.events.off('postupdate', draw3d);
+        this.world3d?.dispose();
+        this.world3d = null;
+      });
+    }
+
     this.scene.launch('UI', { location: map.name, region: map.region });
     sound.music(map.music);
     this.nextMusicCheck = 0;
@@ -481,7 +507,15 @@ export class WorldScene extends Phaser.Scene {
     ev.on('travel-to', onTravel);
     ev.on('look-changed', onLook);
     ev.on('select-spell', onSelectSpell);
+    // 2D / 3D switched in the pause menu: save, then reload this map in the new view
+    const onView = () => {
+      this.saveGame();
+      this.travelling = true;
+      this.scene.restart({ load: true } satisfies WorldData);
+    };
+    ev.on('view-changed', onView);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      ev.off('view-changed', onView);
       ev.off('dialogue-close', onClose);
       ev.off('story-xp', onXp);
       ev.off('story-heal', onHeal);

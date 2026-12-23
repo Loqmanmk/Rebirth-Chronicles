@@ -13,6 +13,8 @@ const game = new Phaser.Game({
   width: 960,
   height: 540,
   pixelArt: true,
+  // the 3D world is drawn under this canvas (see three/World3D.ts)
+  transparent: true,
   // a thumb on the joystick and one on a button at the same time
   input: { activePointers: 3 },
   backgroundColor: '#120e18',

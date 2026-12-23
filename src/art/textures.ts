@@ -510,6 +510,9 @@ function characterRows(dir: 'down' | 'up' | 'side', step: '0' | 'A' | 'B', adult
   return [...head, ...body, ...legs];
 }
 
+/** Every character texture and how it was made (the 3D view builds a 3D body from it). */
+export const CHARACTER_STYLES: Record<string, { palette: CharacterPalette; adult: boolean; hairStyle: number }> = {};
+
 export function makeCharacter(
   scene: Phaser.Scene,
   key: string,
@@ -517,6 +520,7 @@ export function makeCharacter(
   adult = false,
   hairStyle = 0,
 ): void {
+  CHARACTER_STYLES[key] = { palette: { ...palette }, adult, hairStyle };
   const colors: Record<string, string> = {
     o: OUTLINE,
     h: palette.hair,

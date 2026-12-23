@@ -4,7 +4,7 @@ An original 2D action RPG about being reborn in the fantasy world of Aetheria
 and growing up there: child, teen, adult, master.
 
 Built with TypeScript + [Phaser 3](https://phaser.io) + Vite.
-The 3D test of Willowbrook uses [Three.js](https://threejs.org).
+The world is drawn in 3D with [Three.js](https://threejs.org) (the classic 2D view is still in the pause menu).
 
 ## Run the game
 
@@ -35,7 +35,7 @@ Without it the game works as guest only.
 - Stats panel: C
 - Music on/off: M, sound effects on/off: N
 - World map: Tab
-- Pause menu (volume, objective arrow, controls, save and return to title): Esc
+- Pause menu (volume, objective arrow, 3D / 2D view, controls, save and return to title): Esc
 - Phones and tablets: on-screen joystick and buttons appear when you touch the screen
 
 ## Testing
@@ -61,7 +61,10 @@ point of the story (with the right level, spells, guild and items). It is not in
 - [x] Step 13 A+ — Test menu, objective arrow and world map, waystones (fast travel), touch controls
 - [x] Character creator: name, 4 hair styles, hair colour, skin, outfit, trousers (change it later at a mirror)
 - [x] Accounts: sign in with Google or play as a guest, online saves (Firebase)
-- [x] 3D test: Willowbrook in 3D (title screen, "New: Willowbrook in 3D (test)"), made with Three.js
+- [x] 3D test: Willowbrook in 3D, made with Three.js
+- [x] 3D, part 1: the whole game in 3D (ground, walls, water, lava, houses, trees, 3D characters and slimes; everything else as standing pictures). View 3D / 2D in the pause menu
+- [ ] 3D, part 2: 3D models for the buildings of every place
+- [ ] 3D, part 3: 3D monsters and bosses, 3D spell effects
 - [ ] Step 13 B — Publishing the game online
 
 ## Project structure
@@ -90,8 +93,9 @@ src/
   systems/progression.ts  levels, ages, stats
   systems/save.ts      save and load (browser storage, one slot per account)
   online/account.ts    Google sign-in, guest play, online saves (Firebase)
-  three/models.ts      3D test: low-poly models built in code (hero, villagers, houses, trees...)
-  three/village3d.ts   3D test: Willowbrook in 3D (walk, talk, fight slimes)
+  three/World3D.ts     the 3D view: draws the running 2D world in 3D every frame
+  three/terrain3d.ts   3D ground, walls, water and lava from the map tiles
+  three/models.ts      low-poly 3D models built in code (characters, slimes, houses, trees...)
   story/               memory, conversations, objectives and events of each chapter
   ui/DialogueBox.ts    the talking window
   ui/BagPanels.ts      the bag (I) and the workbench

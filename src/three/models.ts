@@ -670,3 +670,31 @@ export function buildGrass(
   g.add(tufts, flowerMesh);
   return g;
 }
+
+/** Pine trees: a trunk and three stacked cones. */
+export function buildPines(spots: Spot[]): THREE.Group {
+  const g = new THREE.Group();
+  const trunks = instanced(new THREE.CylinderGeometry(0.1, 0.16, 1.0, 6), toon('#5a3a26'), spots.length);
+  const cone = faceted(new THREE.ConeGeometry(0.85, 1.2, 7));
+  const cones = instanced(cone, toon('#ffffff'), spots.length * 3);
+  const greens = ['#2f7a4a', '#3a8a52', '#2a6a44'].map((c) => new THREE.Color(c));
+  let ci = 0;
+  spots.forEach((t, i) => {
+    dummy.position.set(t.x, 0.5 * t.s, t.z);
+    dummy.rotation.set(0, t.rot, 0);
+    dummy.scale.setScalar(t.s);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(i, dummy.matrix);
+    for (let k = 0; k < 3; k++) {
+      dummy.position.set(t.x, (1.2 + k * 0.6) * t.s, t.z);
+      dummy.rotation.set(0, t.rot + k, 0);
+      dummy.scale.setScalar(t.s * (1 - k * 0.25));
+      dummy.updateMatrix();
+      cones.setMatrixAt(ci, dummy.matrix);
+      cones.setColorAt(ci, greens[(i + k) % greens.length]);
+      ci++;
+    }
+  });
+  g.add(trunks, cones);
+  return g;
+}

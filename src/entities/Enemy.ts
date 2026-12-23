@@ -229,7 +229,7 @@ const CONFIG: Record<EnemyKind, EnemyConfig> = {
 const STUN_TIME = 220;
 
 /** these float or fly: their shadow is drawn a little below them */
-const FLYERS = new Set<EnemyKind>(['bat', 'wisp', 'stormwisp', 'griffin', 'shade', 'voideye', 'ashwyrm', 'stormwyrm', 'hollow']);
+export const FLYERS = new Set<EnemyKind>(['bat', 'wisp', 'stormwisp', 'griffin', 'shade', 'voideye', 'ashwyrm', 'stormwyrm', 'hollow']);
 const KNOCKBACK_SPEED = 130;
 
 export class Enemy extends Phaser.Physics.Arcade.Sprite {
