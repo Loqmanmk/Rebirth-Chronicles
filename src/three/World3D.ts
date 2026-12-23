@@ -538,21 +538,12 @@ export class World3D {
       }
       const vis = obj as unknown as Phaser.GameObjects.Components.Visible & Phaser.GameObjects.Components.Alpha;
       if (!obj.active || !vis.visible || vis.alpha <= 0.01) continue;
-      if (obj instanceof Phaser.GameObjects.Text) this.mirrorText(obj);
-      else if (obj instanceof Phaser.GameObjects.Rectangle) this.mirrorRect(obj);
-      else if (obj instanceof Phaser.GameObjects.Ellipse) this.mirrorEllipse(obj);
-      else if (obj instanceof Phaser.GameObjects.Image || obj instanceof Phaser.GameObjects.Sprite) {
-        const key = obj.texture.key;
-        if (SKIP_KEYS.has(key)) continue;
-        if (CHARACTER_STYLES[key]) this.mirrorCharacter(obj, obj === p, dt);
-        else if (this.enemySet.has(obj) && ((obj as Enemy).kind === 'slime' || (obj as Enemy).kind === 'king')) this.mirrorSlime(obj as Enemy, dt);
-        else if (this.enemySet.has(obj) && this.mirrorMonster(obj as Enemy, dt)) continue;
-        else if (key === 'orb') this.mirrorOrb(obj);
-        else if (key === 'spike') this.mirrorSpike(obj);
-        else if (FLAT_KEYS.has(key)) this.mirrorFlat(obj);
-        else if (this.enemySet.has(obj)) this.mirrorBoard(obj, FLYERS.has((obj as Enemy).kind) ? 0.7 : 0, true);
-        else if (obj.originY >= 0.9 || npcSprites.has(obj)) this.mirrorBoard(obj, 0, false);
-        else this.mirrorSprite(obj, 0.6);
+      // one thing that cannot be drawn must never freeze the whole game
+      try {
+        this.mirrorOne(obj, dt, npcSprites);
+      } catch (err) {
+        if (!this.warned) console.warn('3D view: could not draw', obj, err);
+        this.warned = true;
       }
     }
     for (let i = particleIndex; i < this.particles.length; i++) this.particles[i].visible = false;
@@ -583,7 +574,41 @@ export class World3D {
     engine.renderer.render(this.scene, this.camera);
   }
 
+  private warned = false;
+
+  /** Draws one 2D thing in 3D, as what it is: a character, a monster, magic, a picture... */
+  private mirrorOne(obj: Phaser.GameObjects.GameObject, dt: number, npcSprites: Set<Phaser.GameObjects.GameObject>): void {
+    if (obj instanceof Phaser.GameObjects.Text) this.mirrorText(obj);
+    else if (obj instanceof Phaser.GameObjects.Rectangle) this.mirrorRect(obj);
+    else if (obj instanceof Phaser.GameObjects.Ellipse) this.mirrorEllipse(obj);
+    else if (obj instanceof Phaser.GameObjects.Image || obj instanceof Phaser.GameObjects.Sprite) {
+      const key = obj.texture.key;
+      if (SKIP_KEYS.has(key)) return;
+      const enemy = this.enemySet.has(obj) ? (obj as Enemy) : null;
+      if (CHARACTER_STYLES[key]) this.mirrorCharacter(obj, obj === this.link.player, dt);
+      else if (enemy && (enemy.kind === 'slime' || enemy.kind === 'king')) this.mirrorSlime(enemy, dt);
+      else if (enemy && this.mirrorMonster(enemy, dt)) return;
+      else if (key === 'orb') this.mirrorOrb(obj);
+      else if (key === 'spike') this.mirrorSpike(obj);
+      else if (FLAT_KEYS.has(key)) this.mirrorFlat(obj);
+      else if (enemy) this.mirrorBoard(obj, FLYERS.has(enemy.kind) ? 0.7 : 0, true);
+      else if (obj.originY >= 0.9 || npcSprites.has(obj)) this.mirrorBoard(obj, 0, false);
+      else this.mirrorSprite(obj, 0.6);
+    }
+  }
+
   // ---------------------------------------------------------------- helpers
+
+  /** The mirror of this 2D thing if it is of this kind; a mirror of another kind is thrown away. */
+  private own(obj: Phaser.GameObjects.GameObject, kind: Mirror['kind']): Mirror | undefined {
+    const m = this.mirrors.get(obj);
+    if (m && m.kind !== kind) {
+      this.remove(m);
+      this.mirrors.delete(obj);
+      return undefined;
+    }
+    return m;
+  }
 
   /** A point that looks like the 2D position, lifted toward the camera (for effects and numbers). */
   private lifted(x2d: number, y2d: number, lift: number, out: THREE.Vector3): THREE.Vector3 {
@@ -632,7 +657,7 @@ export class World3D {
 
   private mirrorCharacter(obj: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image, isPlayer: boolean, dt: number): void {
     const key = obj.texture.key;
-    let m = this.mirrors.get(obj) as CharMirror | undefined;
+    let m = this.own(obj, 'char') as CharMirror | undefined;
     if (m && m.key !== key) {
       // the hero grew up or changed their look
       this.scene.remove(m.rig.root);
@@ -705,7 +730,7 @@ export class World3D {
   // ---------------------------------------------------------------- slimes
 
   private mirrorSlime(e: Enemy, dt: number): void {
-    let m = this.mirrors.get(e) as SlimeMirror | undefined;
+    let m = this.own(e, 'slime') as SlimeMirror | undefined;
     const x = e.x / TILE;
     const z = (e.y + e.displayHeight * 0.4) / TILE;
     if (!m) {
@@ -744,7 +769,7 @@ export class World3D {
 
   /** A 3D monster for this enemy. Returns false when it has no 3D model (then it is a picture). */
   private mirrorMonster(e: Enemy, dt: number): boolean {
-    let m = this.mirrors.get(e) as MonsterMirror | undefined;
+    let m = this.own(e, 'monster') as MonsterMirror | undefined;
     const x = e.x / TILE;
     const z = (e.y + e.displayHeight / 2 - 1) / TILE;
     if (!m) {
@@ -819,7 +844,7 @@ export class World3D {
 
   /** Fireballs, water bolts, monster shots: a glowing ball with a halo and a trail, lighting the ground. */
   private mirrorOrb(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite): void {
-    let m = this.mirrors.get(obj) as OrbMirror | undefined;
+    let m = this.own(obj, 'orb') as OrbMirror | undefined;
     const color = new THREE.Color(obj.tintTopLeft === 0xffffff ? 0xfff4a0 : obj.tintTopLeft);
     const glowing = (r: number, opacity: number, c: THREE.Color) => {
       const mesh = new THREE.Mesh(
@@ -867,7 +892,7 @@ export class World3D {
 
   /** Earth spikes (the spell and the bosses' slams): stone points rising from the ground. */
   private mirrorSpike(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite): void {
-    let m = this.mirrors.get(obj) as SpikeMirror | undefined;
+    let m = this.own(obj, 'spike') as SpikeMirror | undefined;
     if (!m) {
       const mesh = new THREE.Mesh(SPIKE_GEO, SPIKE_MAT);
       mesh.castShadow = true;
@@ -886,7 +911,7 @@ export class World3D {
   // ---------------------------------------------------------------- standing pictures
 
   private mirrorBoard(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite, lift: number, actor: boolean): void {
-    let m = this.mirrors.get(obj) as BoardMirror | undefined;
+    let m = this.own(obj, 'board') as BoardMirror | undefined;
     if (!m) {
       const mat = new THREE.MeshLambertMaterial({ alphaTest: 0.5, side: THREE.DoubleSide });
       const mesh = new THREE.Mesh(PLANE, mat);
@@ -960,7 +985,7 @@ export class World3D {
   }
 
   private spriteMirror(obj: Phaser.GameObjects.GameObject): SpriteMirror {
-    let m = this.mirrors.get(obj) as SpriteMirror | undefined;
+    let m = this.own(obj, 'sprite') as SpriteMirror | undefined;
     if (!m) {
       const mat = new THREE.SpriteMaterial({ transparent: true, depthWrite: false });
       const sprite = new THREE.Sprite(mat);
@@ -1007,7 +1032,7 @@ export class World3D {
 
   /** Rings and sword slashes: flat on the ground. */
   private mirrorFlat(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite): void {
-    let m = this.mirrors.get(obj) as FlatMirror | undefined;
+    let m = this.own(obj, 'flat') as FlatMirror | undefined;
     if (!m) {
       const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
       const mesh = new THREE.Mesh(PLANE, mat);
@@ -1037,7 +1062,7 @@ export class World3D {
 
   /** Warning circles of boss slams: drawn on the ground. */
   private mirrorEllipse(obj: Phaser.GameObjects.Ellipse): void {
-    let m = this.mirrors.get(obj) as FlatMirror | undefined;
+    let m = this.own(obj, 'flat') as FlatMirror | undefined;
     if (!m) {
       const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false });
       const mesh = new THREE.Mesh(DISC, mat);
