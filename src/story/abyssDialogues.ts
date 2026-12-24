@@ -1,3 +1,4 @@
+import { canBeReborn, lifeNumber } from '../systems/rebirth';
 import type { Conversation } from './dialogue';
 
 /** Conversations of chapter 5: the echo stones, the Door and Subject 01. */
@@ -44,8 +45,27 @@ const door: Conversation = {
   start: (m) => (m.has('endingChosen') ? (m.has('doorOpen') ? 'after' : 'sealed') : 'shut'),
   nodes: {
     shut: { text: 'A door made of night. Above it, seven letters glow: REBIRTH.' },
-    sealed: { text: 'The Door is sealed forever. It is only stone now.' },
-    after: { text: 'The Door is closed. For a moment you smell rain.' },
+    sealed: {
+      text: 'The Door between the worlds is sealed forever. But seven letters still glow on the stone: REBIRTH.',
+      choices: [
+        { text: 'Lay your hand on it.', next: 'rebirth', when: canBeReborn },
+        { text: 'Walk away.', when: canBeReborn },
+      ],
+    },
+    after: {
+      text: 'The Door is quiet now. For a moment you smell rain. Seven letters glow above it: REBIRTH.',
+      choices: [
+        { text: 'Lay your hand on it.', next: 'rebirth', when: canBeReborn },
+        { text: 'Walk away.', when: canBeReborn },
+      ],
+    },
+    rebirth: {
+      text: 'It is warm. A voice you know says: "You could be born again. The same village, the same morning. You would keep one power, and lose the rest."',
+      choices: [
+        { text: 'Show me what I could keep.', run: (_m, api) => api.event('rebirth') },
+        { text: 'Not today. I like this life.' },
+      ],
+    },
   },
 };
 
@@ -72,7 +92,17 @@ const noah: Conversation = {
           when: (m) => m.has('lyraJoined') && m.has('echoesDone'),
         },
         { text: 'Open the Door. We all go home.', next: 'return' },
+        { text: 'We have done this before, Noah.', next: 'again', when: (m) => lifeNumber(m) > 1 && !m.has('noahAgain') },
       ],
+    },
+    again: {
+      text: '(He looks up, slowly.) ...I thought I was dreaming it. You, that door, this floor. Over and over. Did we ever get it right?',
+      run: (m) => m.set('noahAgain'),
+      next: 'again2',
+    },
+    again2: {
+      text: 'Then do not tell me how it ended. Just choose, Subject 02. Maybe that is what the lives are for.',
+      next: 'kneel3',
     },
     guardian: {
       text: '(He closes his eyes.) Yeah. That is fair. ...Take care of this world. It deserves someone who stays.',

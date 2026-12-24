@@ -1,5 +1,6 @@
 import type { Conversation } from './dialogue';
 import { heroName } from '../art/playerLook';
+import { lifeNumber } from '../systems/rebirth';
 
 /** Conversations of chapter 2: the people of the Academy, and things in the Undercroft. */
 
@@ -305,7 +306,17 @@ const lyra: Conversation = {
       choices: [
         { text: '"An undo button?"', next: 'undo' },
         { text: 'That happens to me too.', next: 'kind' },
+        { text: 'Hello, Lyra. I have missed you.', next: 'missed', when: (m) => lifeNumber(m) > 1 },
       ],
+    },
+    missed: {
+      text: '(The ink drips on a fourth page.) We... have never met. So why did I just want to say "me too"? ...Strange. Let us be friends, quickly.',
+      run: (m) => {
+        m.set('lyraSlip');
+        m.set('metLyra');
+        m.like('lyra', 2);
+      },
+      next: 'warn',
     },
     undo: {
       text: '(She freezes for half a second.) I mean... a spell. An undo spell. That would be useful, right? Ha.',
@@ -389,7 +400,12 @@ const cassius: Conversation = {
       choices: [
         { text: 'A duel? Fine.', next: 'accept' },
         { text: 'I do not want to fight you.', next: 'refuse' },
+        { text: 'You lose this one, Cassius.', next: 'fate', when: (m) => lifeNumber(m) > 1 },
       ],
+    },
+    fate: {
+      text: '...You say that like you are reading it from a book. (For a second he looks worried.) Training yard. NOW.',
+      run: (_m, api) => api.event('duel'),
     },
     rematch: {
       text: 'Back for another beating? Fine. I never get tired of winning.',

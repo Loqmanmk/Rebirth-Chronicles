@@ -1,6 +1,7 @@
 import { friendMana } from './friends';
 import { mealBonus } from '../systems/cooking';
 import { relicBonus } from '../systems/secrets';
+import { soulBonus } from '../systems/rebirth';
 import { gearBonus } from '../items/items';
 import type { Facts } from './dialogue';
 import type { Memory } from './memory';
@@ -23,16 +24,19 @@ export function beaconsLit(m: Memory): number {
 }
 
 /** Permanent rewards (chapter 4 blessings + crafted equipment), added to the player's stats. */
-/** (story, equipment, best friends, relics and the current meal together) */
-export function blessings(m: Memory): { hp: number; strength: number; magic: number; mana: number } {
+/** (story, equipment, best friends, relics, past lives and the current meal together) */
+export function blessings(m: Memory): { hp: number; strength: number; magic: number; mana: number; speed: number; regen: number } {
   const gear = gearBonus(m);
   const meal = mealBonus(m);
   const relic = relicBonus(m);
+  const soul = soulBonus(m);
   return {
-    hp: (m.has('sylvanBlessing') ? 1 : 0) + gear.hp + meal.hp + relic.hp,
-    strength: (m.has('drakeheart') ? 1 : 0) + gear.strength + meal.strength + relic.strength,
-    magic: gear.magic + meal.magic + relic.magic,
-    mana: gear.mana + friendMana(m) + meal.mana + relic.mana,
+    hp: (m.has('sylvanBlessing') ? 1 : 0) + gear.hp + meal.hp + relic.hp + soul.hp,
+    strength: (m.has('drakeheart') ? 1 : 0) + gear.strength + meal.strength + relic.strength + soul.strength,
+    magic: gear.magic + meal.magic + relic.magic + soul.magic,
+    mana: gear.mana + friendMana(m) + meal.mana + relic.mana + soul.mana,
+    speed: soul.speed,
+    regen: soul.regen,
   };
 }
 

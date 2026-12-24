@@ -59,5 +59,5 @@ export function masterObjective(m: Memory, f: Facts): string {
   if (!legendary) return 'Craft a Skysteel treasure at your workbench.';
   const g = graduates(m).length;
   if (g < 3) return `Train your apprentices until they graduate (${g} / 3).`;
-  return 'Master of Aetheria. Your legend is complete!';
+  return 'Master of Aetheria! Your legend is complete. The Door in the Abyss can give you a new life.';
 }

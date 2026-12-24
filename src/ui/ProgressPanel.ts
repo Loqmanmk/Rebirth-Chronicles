@@ -15,6 +15,7 @@ import {
 import { ITEMS } from '../items/items';
 import { FISH, fishSpecies, type Fish } from '../systems/fishing';
 import { hasRelic, LEGENDS, relicsFound, TREASURES, treasureFound, treasuresFound } from '../systems/secrets';
+import { canBeReborn, ENDING_NAMES, hasPower, lifeNumber, pastLives, POWERS, worldScale } from '../systems/rebirth';
 import { ALL_MAP_NAMES } from '../world/mapNames';
 import { friendMark, FRIENDS, hasMet, hearts, heartText, type Friend } from '../story/friends';
 
@@ -164,6 +165,19 @@ export class ProgressPanel {
         ? { text: `?   ${t.riddle}`, color: '#c8c8d4' }
         : { text: '?   Somewhere you have not been yet', color: '#6d6878' };
     }));
+    const lives = pastLives(memory);
+    if (lives.length || canBeReborn(memory)) {
+      const rows: Row[] = lives.map((l, i) => ({
+        text: `Life ${i + 1}   ${l.name}, level ${l.level}${l.guild ? `, ${l.guild}` : ''}${ENDING_NAMES[l.ending] ? `, ${ENDING_NAMES[l.ending]}` : ''}`,
+        color: '#c8b0e8',
+      }));
+      if (lives.length) rows.push({ text: '', color: '#c8c8d4' });
+      for (const p of POWERS) if (p.id !== 'none' && hasPower(memory, p.id)) rows.push({ text: `★   ${p.name}  —  ${p.text}`, color: '#ffd860' });
+      const w = worldScale(memory);
+      if (w.hp > 1) rows.push({ text: `Monsters in this life: +${Math.round((w.hp - 1) * 100)}% health, +${Math.round((w.reward - 1) * 100)}% XP and gold`, color: '#c8c8d4' });
+      if (canBeReborn(memory)) rows.push({ text: 'The Door in the Abyss can give you a new life, with one power kept.', color: '#8ad0ff' });
+      add(`Lives   (this is life ${lifeNumber(memory)})`, rows);
+    }
     return out;
   }
 

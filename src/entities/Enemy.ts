@@ -1,4 +1,6 @@
 import Phaser from 'phaser';
+import { memory } from '../story/memory';
+import { worldScale } from '../systems/rebirth';
 import type { Player } from './Player';
 
 /**
@@ -282,6 +284,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private cfg: EnemyConfig;
   private dead = false;
   private home: Phaser.Math.Vector2;
+  private extraDamage = 0;
   private wanderTimer = 0;
   private wanderDir = new Phaser.Math.Vector2();
   private stunUntil = 0;
@@ -305,10 +308,13 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.kind = kind;
     this.cfg = cfg;
     this.displayName = cfg.name;
-    this.hp = cfg.hp;
-    this.maxHp = cfg.hp;
-    this.damage = cfg.damage;
-    this.xp = cfg.xp;
+    // every new life of the hero, the monsters are tougher (straw targets are not)
+    const scale = cfg.behavior === 'none' ? { hp: 1, damage: 0, reward: 1 } : worldScale(memory);
+    this.maxHp = Math.round(cfg.hp * scale.hp);
+    this.hp = this.maxHp;
+    this.extraDamage = cfg.damage > 0 ? scale.damage : 0;
+    this.damage = cfg.damage + this.extraDamage;
+    this.xp = Math.round(cfg.xp * scale.reward);
     this.home = new Phaser.Math.Vector2(x, y);
 
     scene.add.existing(this);
@@ -478,7 +484,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       this.setVelocity(0, 0);
       this.actionUntil = now + slam.delay + 350;
       this.nextSlamAt = now + slam.every * (this.enraged ? 0.7 : 1);
-      this.emit('slam', this.x, this.y + this.displayHeight / 2 - 6, slam.radius, slam.delay, slam.damage);
+      this.emit('slam', this.x, this.y + this.displayHeight / 2 - 6, slam.radius, slam.delay, slam.damage + this.extraDamage);
       return;
     }
     const speed = this.cfg.chaseSpeed * (this.enraged ? 1.5 : 1) * slow;
@@ -501,7 +507,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const n = shot.spread ?? 1;
     for (let i = 0; i < n; i++) {
       const a = angle + (i - (n - 1) / 2) * 0.32;
-      this.emit('shoot', this.x, this.y, a, shot.speed, shot.damage, shot.color);
+      this.emit('shoot', this.x, this.y, a, shot.speed, shot.damage + this.extraDamage, shot.color);
     }
   }
 
@@ -622,7 +628,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   /** Come back to life at home with full health (also used when the player faints). */
   respawn(): void {
     this.dead = false;
-    this.hp = this.cfg.hp;
+    this.hp = this.maxHp;
     this.enraged = false;
     this.lastHitId = -1;
     this.stunUntil = 0;
@@ -653,13 +659,13 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   private updateBar(): void {
-    const show = this.alive && this.hp < this.cfg.hp;
+    const show = this.alive && this.hp < this.maxHp;
     this.barBack.setVisible(show);
     this.barFill.setVisible(show);
     if (!show) return;
     const top = this.y - this.displayHeight / 2 - 3;
     this.barBack.setPosition(this.x, top).setDepth(this.depth + 1);
     this.barFill.setPosition(this.x - this.barW / 2, top).setDepth(this.depth + 2);
-    this.barFill.width = this.barW * (this.hp / this.cfg.hp);
+    this.barFill.width = this.barW * (this.hp / this.maxHp);
   }
 }

@@ -214,7 +214,7 @@ ${a.email ?? 'Google account'}` : a.kind === 'guest' ? 'Playing as a guest' : ''
       this.setMenu(
         [
           {
-            label: `Continue:  ${typeof save.memory.flags.heroName === 'string' ? save.memory.flags.heroName + ', ' : ''}level ${level}, age ${ageForLevel(level)} (${stageForLevel(level)})`,
+            label: `Continue:  ${typeof save.memory.flags.heroName === 'string' ? save.memory.flags.heroName + ', ' : ''}level ${level}, age ${ageForLevel(level)} (${stageForLevel(level)})${Number(save.memory.flags.life) > 1 ? `, life ${save.memory.flags.life}` : ''}`,
             action: () => {
               memory.load(save.memory);
               this.startGame(true);
@@ -295,7 +295,7 @@ ${a.email ?? 'Google account'}` : a.kind === 'guest' ? 'Playing as a guest' : ''
     this.note.setText(note);
     // the long test list uses small rows over most of the screen
     const n = Math.max(items.length, 1);
-    const step = compact ? 29 : n > 3 ? 40 : 44;
+    const step = compact ? (n > 12 ? 27 : 29) : n > 3 ? 40 : 44;
     const top = compact ? 104 : height * 0.6 - ((n - 1) * step) / 2;
     if (compact) this.band.setPosition(width / 2, height / 2 + 8).setSize(640, 390);
     else this.band.setPosition(width / 2, top + ((n - 1) * step) / 2).setSize(560, (n - 1) * step + 76);

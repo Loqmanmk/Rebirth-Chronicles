@@ -18,6 +18,7 @@ import { currentChapter } from '../story/chapters';
 import { CONVERSATIONS } from '../story/dialogues';
 import { memory } from '../story/memory';
 import { heroName } from '../art/playerLook';
+import { lifeNumber } from '../systems/rebirth';
 import { DialogueBox } from '../ui/DialogueBox';
 import { CraftPanel, InventoryPanel } from '../ui/BagPanels';
 import { PauseMenu } from '../ui/PauseMenu';
@@ -671,7 +672,7 @@ export class UIScene extends Phaser.Scene {
     const stats: Stats | undefined = r.get('stats');
 
     this.infoLabel.setText(
-      this.place.location + '\n' + heroName(memory) + '  ·  Age ' + r.get('age') + ' (' + r.get('stage') + ')',
+      this.place.location + '\n' + heroName(memory) + '  ·  Age ' + r.get('age') + ' (' + r.get('stage') + ')' + (lifeNumber(memory) > 1 ? '  ·  Life ' + lifeNumber(memory) : ''),
     );
     this.levelLabel.setText('Lv ' + level);
     this.xpFill.width = xpNext > 0 ? MANA_BAR_W * Phaser.Math.Clamp(xp / xpNext, 0, 1) : MANA_BAR_W;

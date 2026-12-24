@@ -73,7 +73,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   /** Flame Blade: the sword burns until then */
   flameUntil = 0;
   /** permanent rewards: story blessings (chapter 4) and crafted equipment */
-  bonus = { hp: 0, strength: 0, magic: 0, mana: 0 };
+  bonus: { hp: number; strength: number; magic: number; mana: number; speed?: number; regen?: number } = { hp: 0, strength: 0, magic: 0, mana: 0 };
 
   /** Area hit by the current swing, or null when not attacking. */
   attackHitbox: Phaser.Geom.Rectangle | null = null;
@@ -394,11 +394,13 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     s.strength += this.bonus.strength;
     s.magic += this.bonus.magic;
     s.maxMana += this.bonus.mana;
+    s.speed *= 1 + (this.bonus.speed ?? 0);
+    s.regen *= 1 + (this.bonus.regen ?? 0);
     return s;
   }
 
   /** Set the permanent story rewards. Stats change at once. */
-  setBonus(bonus: { hp: number; strength: number; magic: number; mana: number }): void {
+  setBonus(bonus: Player['bonus']): void {
     this.bonus = { ...bonus };
     this.setGuild(this.guild, this.guildRank);
   }

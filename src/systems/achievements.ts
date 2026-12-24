@@ -3,6 +3,7 @@ import { dishesCooked, RECIPES } from './cooking';
 import { FISH, fishSpecies } from './fishing';
 import { cosyLevel, MAX_COSY, placedDecor } from './decor';
 import { LEGENDS, relicsFound, treasuresFound, TREASURES } from './secrets';
+import { endingsSeen, lifeNumber } from './rebirth';
 import { bestPetLevel, MAX_PET_LEVEL, ownedPets, PET_IDS } from '../story/pets';
 import { countFriends, MAX_HEARTS, missionsHelped, SIDE_MISSIONS } from '../story/friends';
 
@@ -38,6 +39,9 @@ const flag = (name: string) => (m: Memory) => (m.has(name) ? 1 : 0);
 const sum = (r: Record<string, number> | undefined) => Object.values(r ?? {}).reduce((a, b) => a + b, 0);
 const countFlags = (m: Memory, prefix: string) => Object.keys(m.flags).filter((k) => k.startsWith(prefix) && m.flags[k]).length;
 
+/** in this life and the ones before */
+const allKills = (m: Memory) => sum(m.counters.kills) + m.num('pastKills');
+
 export const ACHIEVEMENTS: Achievement[] = [
   // the story
   { id: 'reborn', name: 'A Second Life', desc: 'Wake up in Willowbrook and meet your mother', value: flag('motherMet'), goal: 1, gold: 25 },
@@ -50,13 +54,15 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'hollow', name: 'Light in the Abyss', desc: 'Defeat the Hollow One', value: flag('hollowDefeated'), goal: 1, gold: 150, secret: true },
   { id: 'end', name: 'The End... ?', desc: 'Finish the story', value: flag('gameComplete'), goal: 1, gold: 200, secret: true },
   { id: 'sky', name: 'Master of the Skies', desc: 'Defeat the Stormwyrm', value: flag('stormwyrmDefeated'), goal: 1, gold: 250, secret: true },
+  { id: 'again', name: 'Good Morning, Again', desc: 'Be born again', value: (m) => lifeNumber(m) - 1, goal: 1, gold: 150, secret: true },
+  { id: 'endings', name: 'Every Road', desc: 'See all three endings, over several lives', value: endingsSeen, goal: 3, gold: 400, secret: true },
   // fighting
-  { id: 'kills10', name: 'Brave', desc: 'Defeat 10 monsters', value: (m) => sum(m.counters.kills), goal: 10, gold: 20 },
-  { id: 'kills100', name: 'Veteran', desc: 'Defeat 100 monsters', value: (m) => sum(m.counters.kills), goal: 100, gold: 80 },
-  { id: 'kills500', name: 'Legend', desc: 'Defeat 500 monsters', value: (m) => sum(m.counters.kills), goal: 500, gold: 250 },
-  { id: 'slimes', name: 'Slime Hunter', desc: 'Defeat 25 slimes', value: (m) => m.counters.slimesKilled, goal: 25, gold: 40 },
-  { id: 'blade', name: 'Blade Dancer', desc: 'Defeat 100 monsters with your sword', value: (m) => m.counters.kills.sword ?? 0, goal: 100, gold: 100 },
-  { id: 'mage', name: 'Apprentice Mage', desc: 'Cast 50 spells', value: (m) => sum(m.counters.casts), goal: 50, gold: 50 },
+  { id: 'kills10', name: 'Brave', desc: 'Defeat 10 monsters', value: allKills, goal: 10, gold: 20 },
+  { id: 'kills100', name: 'Veteran', desc: 'Defeat 100 monsters', value: allKills, goal: 100, gold: 80 },
+  { id: 'kills500', name: 'Legend', desc: 'Defeat 500 monsters', value: allKills, goal: 500, gold: 250 },
+  { id: 'slimes', name: 'Slime Hunter', desc: 'Defeat 25 slimes', value: (m) => m.counters.slimesKilled + m.num('pastSlimes'), goal: 25, gold: 40 },
+  { id: 'blade', name: 'Blade Dancer', desc: 'Defeat 100 monsters with your sword', value: (m) => (m.counters.kills.sword ?? 0) + m.num('pastSword'), goal: 100, gold: 100 },
+  { id: 'mage', name: 'Apprentice Mage', desc: 'Cast 50 spells', value: (m) => sum(m.counters.casts) + m.num('pastCasts'), goal: 50, gold: 50 },
   { id: 'elements', name: 'Five Elements', desc: 'Learn all five spells', value: (_m, f) => f.spells, goal: 5, gold: 80 },
   { id: 'faint', name: 'Back on Your Feet', desc: 'Faint once... and get up again', value: (m) => m.counters.fainted, goal: 1, gold: 15 },
   // growing up

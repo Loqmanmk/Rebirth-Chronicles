@@ -70,7 +70,9 @@ export function endingCards(m: Memory, ending: Ending): string[] {
     cards.push('Lyra never asked what happened in the Abyss.\nBut she looks at you differently now, like someone who knows.');
   }
 
-  cards.push(`THE END\n\nThe second life of ${heroName(m)}`);
-  cards.push('Your second life is not over.\nThe Master years are coming: a home of your own, apprentices, and the sky islands of Sky Haven.');
+  const life = Math.max(1, m.num('life'));
+  cards.push(life > 1 ? `THE END\n\nThe life of ${heroName(m)}\n(your ${life + 1}${life + 1 === 3 ? 'rd' : 'th'} life, if you count the first world)` : `THE END\n\nThe second life of ${heroName(m)}`);
+  cards.push('This life is not over.\nThe Master years are coming: a home of your own, apprentices, and the sky islands of Sky Haven.');
+  cards.push('And if one day you miss being five years old...\nthe Door in the Abyss remembers your name.');
   return cards;
 }

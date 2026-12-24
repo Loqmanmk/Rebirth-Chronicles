@@ -3,6 +3,7 @@ import { PET_CONVERSATIONS } from './pets';
 import { ACADEMY_CONVERSATIONS } from './academyDialogues';
 import type { Conversation } from './dialogue';
 import { heroName } from '../art/playerLook';
+import { lifeNumber, pastLives } from '../systems/rebirth';
 import { GUILD_CONVERSATIONS } from './guildDialogues';
 import { WILD_CONVERSATIONS } from './wildDialogues';
 import { ABYSS_CONVERSATIONS } from './abyssDialogues';
@@ -36,7 +37,20 @@ const mother: Conversation = {
         { text: 'I love you, Mama.', next: 'love', run: (m) => m.like('mother', 2) },
         { text: 'I was thinking about magic.', next: 'magic' },
         { text: 'Where do people go when they die?', next: 'death' },
+        { text: 'It is good to see you again, Mama.', next: 'again', when: (m) => lifeNumber(m) > 1, run: (m) => m.like('mother', 2) },
       ],
+    },
+    again: {
+      text: (m) => {
+        const lives = pastLives(m);
+        const name = lives[lives.length - 1]?.name;
+        return `"Again"? You saw me at breakfast! ...Funny. I dreamed of you last night, all grown up.${name && name !== heroName(m) ? ` They called you ${name}.` : ''} You had grey in your hair.`;
+      },
+      next: 'again2',
+    },
+    again2: {
+      text: 'In the dream you were saying goodbye. I woke up crying, and there you were, five years old, asking for jam. (She hugs you, a little too long.)',
+      run: (_m, api) => api.heal(),
     },
     love: {
       text: 'Oh! ...And I love you, more than all the stars. Come here, let me fix your collar.',
@@ -266,7 +280,12 @@ const elder: Conversation = {
       choices: [
         { text: 'Is that strange?', next: 'strange' },
         { text: 'I want to learn all five.', next: 'ambition', run: (m) => m.like('elder', 1) },
+        { text: 'You have told me that before.', next: 'before', when: (m) => lifeNumber(m) > 1, run: (m) => m.like('elder', 2) },
       ],
+    },
+    before: {
+      text: (m) => `(She puts down her tea.) ...I am old, child, but I am not blind. I count ${lifeNumber(m)} candles behind your eyes. Do not tell me how many are left behind mine.`,
+      next: 'lesson',
     },
     strange: {
       text: 'Strange? It is unheard of. Do not show it to travellers. Not everyone is kind to what they cannot explain.',

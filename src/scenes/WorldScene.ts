@@ -10,7 +10,7 @@ import { ensurePlayerLook, lookFromMemory } from '../art/playerLook';
 import { GEAR_BY_ID, ITEMS, rollLoot } from '../items/items';
 import { resetTechnique, useTechnique } from '../guilds/techniques';
 import { SpellCaster, type HitOptions } from '../magic/SpellCaster';
-import { SPELL_BY_ID, type SpellDef, type SpellId } from '../magic/spells';
+import { SPELLS, SPELL_BY_ID, type SpellDef, type SpellId } from '../magic/spells';
 import { STORY_HOOKS } from '../story/chapters';
 import { memory } from '../story/memory';
 import type { WorldApi } from '../story/world';
@@ -26,6 +26,7 @@ import { checkProgress, claimLogin, type Reward } from '../systems/achievements'
 import { FRIEND_BY_ID, friendMark, hasMet } from '../story/friends';
 import { FlowerField } from '../world/flowers';
 import { HomeDecor } from '../world/HomeDecor';
+import { goldScale, hasPower } from '../systems/rebirth';
 import { BuriedTreasure } from '../world/BuriedTreasure';
 import type { PhotoTarget } from '../ui/PhotoMode';
 import { visitorsToday } from '../world/visitors';
@@ -40,6 +41,7 @@ const TALK_RANGE = 24;
 const AUTOSAVE_EVERY = 20000; // ms
 const FX_DEPTH = 8500; // above the dungeon darkness
 const LABEL_DEPTH = 9000;
+const isWide = (npc: Npc) => (npc.spawn.solid?.w ?? 0) > 40;
 /** the festival message is shown once per game session */
 let festivalAnnounced = false;
 /** the daily login reward is looked at once per game session */
@@ -265,10 +267,19 @@ export class WorldScene extends Phaser.Scene {
       this.player.restore({ ...data.carry, x: entry.x, y: entry.y });
     } else if (saved) {
       this.player.restore(saved);
+    } else if (hasPower(memory, 'elements')) {
+      // a new life that remembers its spells
+      for (const s of SPELLS) this.player.learn(s.id);
+      this.player.select(SPELLS[0].id);
     }
     if (memory.has('chapter1Done')) this.player.growTo(6); // the time skip, if the game closed during it
     if (memory.has('chapter2Done')) this.player.growTo(10);
     this.player.setGuild(this.player.guild, this.player.guildRank);
+    if (!data.carry && !saved) {
+      // a new life starts with every heart, also the ones your soul brought along
+      this.player.mana = this.player.maxMana;
+      this.player.heal(99);
+    }
     resetTechnique();
     this.registry.set('techniqueReady', { at: 0, duration: 1 });
     this.time.addEvent({ delay: AUTOSAVE_EVERY, loop: true, callback: () => this.saveGame() });
@@ -844,7 +855,9 @@ export class WorldScene extends Phaser.Scene {
     let best = TALK_RANGE;
     for (const npc of this.npcs) {
       if (!npc.visible) continue;
-      const d = Phaser.Math.Distance.Between(p.x, p.y + 6, npc.spawn.x, npc.spawn.y - 4);
+      // very wide things (the Door of the Abyss) answer along their whole width
+      const side = isWide(npc) ? Math.max(0, Math.abs(p.x - npc.spawn.x) - npc.spawn.solid!.w / 2 + 8) : p.x - npc.spawn.x;
+      const d = Math.hypot(side, p.y + 6 - (npc.spawn.y - 4));
       if (d < best) {
         best = d;
         near = npc;
@@ -868,7 +881,8 @@ export class WorldScene extends Phaser.Scene {
     if (canTalk && this.talkPrompt.text !== promptText) this.talkPrompt.setText(promptText);
     this.talkPrompt.setVisible(canTalk);
     if (!canTalk) return;
-    this.talkPrompt.setPosition(near.spawn.x, near.spawn.y - near.sprite.height - 2);
+    if (isWide(near)) this.talkPrompt.setPosition(p.x, p.y - p.displayHeight / 2 - 3);
+    else this.talkPrompt.setPosition(near.spawn.x, near.spawn.y - near.sprite.height - 2);
     if (!pressed && !(friend && pressedFriend)) return;
 
     // people turn to look at you
@@ -1078,7 +1092,8 @@ You need to be level ${exit.minLevel}.`;
 
   /** The enemy's materials and gold go straight into the bag, with a small floating label. */
   private dropLoot(enemy: Enemy): void {
-    rollLoot(enemy.kind).forEach((drop, i) => {
+    rollLoot(enemy.kind).forEach((roll, i) => {
+      const drop = roll.item === 'gold' ? { ...roll, count: Math.round(roll.count * goldScale(memory)) } : roll;
       memory.addItem(drop.item, drop.count);
       const def = ITEMS[drop.item];
       const label = this.add

@@ -17,6 +17,7 @@ import {
 import { HAIR_STYLES } from '../art/textures';
 import { INTRO_CARDS } from '../story/chapter1';
 import { memory } from '../story/memory';
+import { lifeNumber, rebirthCards } from '../systems/rebirth';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 const MAX_NAME = 12;
@@ -261,7 +262,7 @@ export class CreatorScene extends Phaser.Scene {
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       if (this.data_.mode === 'new') {
         // a new life starts with the story of how the old one ended
-        this.scene.start('Cutscene', { cards: INTRO_CARDS, next: { key: 'World', data: { load: false } } });
+        this.scene.start('Cutscene', { cards: lifeNumber(memory) > 1 ? rebirthCards(memory) : INTRO_CARDS, next: { key: 'World', data: { load: false } } });
         return;
       }
       // back to the world, with the new look

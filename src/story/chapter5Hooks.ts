@@ -61,6 +61,17 @@ export const chapter5Hooks: StoryHooks = {
 
   onEvent(w, name) {
     if (name === 'echo') onEcho(w);
+    if (name === 'rebirth') {
+      // behind the Door: choose what your soul keeps (scenes/RebirthScene.ts)
+      w.save();
+      w.player.busy = true;
+      const cam = w.scene.cameras.main;
+      cam.fadeOut(900, 255, 255, 255);
+      cam.once('camerafadeoutcomplete', () => {
+        w.scene.scene.stop('UI');
+        w.scene.scene.start('Rebirth', { level: w.player.level });
+      });
+    }
     if (name.startsWith('ending:')) playEnding(w, name.slice(7) as Ending);
   },
 

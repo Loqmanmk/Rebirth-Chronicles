@@ -70,6 +70,14 @@ export const PRESETS: Preset[] = [
     memory.set('lyraAsked');
     memory.set('lyraJoined');
   } },
+  { name: 'After the story — the Door (rebirth)', upTo: 8, level: 24, spells: ALL, map: 'abyss', entry: 'door', guild: 'vanguard', extra: () => {
+    memory.set('ending', 'mercy');
+    memory.set('doorOpen');
+    memory.set('pet_fox');
+    memory.set('petActive', 'fox');
+    memory.set('petXp_fox', 45);
+    memory.addItem('gold', 500);
+  } },
   { name: 'Master Years — empty homestead', upTo: 8, level: 22, spells: ALL, map: 'homestead', entry: 'east', guild: 'celestial', extra: () => {
     for (const [id, n] of Object.entries({ gold: 900, stone: 20, bark: 12, ember: 12, pelt: 12, crystal: 12, essence: 8, gel: 10 })) memory.addItem(id, n);
   } },
