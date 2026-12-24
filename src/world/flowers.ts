@@ -4,11 +4,14 @@ import { sound } from '../audio/sound';
 import type { Player } from '../entities/Player';
 import { memory } from '../story/memory';
 import { clockNow } from '../systems/clock';
+import { activePet } from '../story/pets';
 import type { WorldMap } from './types';
 
 const PER_DAY = 5;
 const GRASS = new Set<number>([Tile.GRASS, Tile.GRASS_TUFT, Tile.GRASS_FLOWER, Tile.FOREST, Tile.FOREST_FERN]);
 const PICK_RANGE = 12;
+/** how far the owl flies for a flower */
+const OWL_RANGE = 90;
 
 /**
  * Wildflowers to pick: a few on every grassy map, in new places each game day.
@@ -58,14 +61,17 @@ export class FlowerField {
   update(): void {
     const p = this.player;
     if (p.busy || p.dead) return;
+    const range = activePet(memory) === 'owl' ? OWL_RANGE : PICK_RANGE;
     for (const f of this.flowers) {
-      if (Phaser.Math.Distance.Between(p.x, p.y + 6, f.image.x, f.image.y) > PICK_RANGE) continue;
+      const dist = Phaser.Math.Distance.Between(p.x, p.y + 6, f.image.x, f.image.y);
+      if (dist > range) continue;
       memory.set('flowers_' + this.map.id, this.day + ':' + [...this.picked(), f.index].join(','));
       memory.addItem('flower');
       sound.sfx('select');
       this.scene.game.events.emit('toast', `You picked a wildflower (${memory.itemCount('flower')}).`);
-      f.image.destroy();
       this.flowers = this.flowers.filter((x) => x !== f);
+      if (dist <= PICK_RANGE) f.image.destroy();
+      else this.scene.tweens.add({ targets: f.image, x: p.x, y: p.y, duration: 350, onComplete: () => f.image.destroy() });
       return;
     }
   }

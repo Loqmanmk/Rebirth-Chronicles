@@ -501,7 +501,116 @@ function shade(hex: string, amount: number): string {
   return '#' + c.getHexString();
 }
 
+// ---------------------------------------------------------------- pets
+
+const petFox: Build = () => {
+  const k = new Kit();
+  const fur = '#e88040';
+  const body = k.pivot(k.root, 0, 0, 0);
+  k.part(body, capsule(0.15, 0.28), fur, 0, 0.34, 0, Math.PI / 2);
+  k.part(body, ball(0.11), '#fff4e4', 0, 0.29, 0.16);
+  const head = k.pivot(body, 0, 0.52, 0.28);
+  k.part(head, ball(0.19), fur, 0, 0, 0).scale.set(1.1, 0.95, 1);
+  k.part(head, cone(0.08, 0.2, 7), '#fff4e4', 0, -0.05, 0.2, Math.PI / 2);
+  k.part(head, ball(0.03, 6), '#1a1420', 0, -0.04, 0.3);
+  for (const s of [-1, 1]) {
+    k.part(head, cone(0.08, 0.2, 4), '#c8602a', 0.12 * s, 0.21, -0.02, 0, 0, -0.2 * s);
+    k.part(head, ball(0.028, 6), '#1a1420', 0.08 * s, 0.03, 0.17);
+  }
+  const tail = k.pivot(body, 0, 0.4, -0.26);
+  k.part(tail, capsule(0.1, 0.22), fur, 0, 0.1, -0.13, -0.9);
+  k.part(tail, ball(0.1), '#fff4e4', 0, 0.23, -0.28);
+  const l = legs(k, body, '#4a2a1a', 0.09, 0.15, -0.15, 0.24, 0.04);
+  return k.done((t, walk, moving) => {
+    walkLegs(l, walk * 1.6, moving, 0.9);
+    tail.rotation.y = Math.sin(t * (moving ? 9 : 4)) * 0.45;
+    body.position.y = moving ? Math.abs(Math.sin(walk * 1.6)) * 0.07 : 0;
+    head.rotation.z = moving ? 0 : Math.sin(t * 0.9) * 0.18;
+  });
+};
+
+const petSlime: Build = () => {
+  const k = new Kit();
+  const blob = k.pivot(k.root, 0, 0, 0);
+  k.part(blob, ball(0.28, 16), '#7fd8c0', 0, 0.23, 0, 0, 0, 0, 0.15).scale.set(1, 0.82, 1);
+  for (const s of [-1, 1]) {
+    k.part(blob, ball(0.04, 8), '#1a1420', 0.09 * s, 0.27, 0.24).scale.set(0.8, 1.3, 0.5);
+    k.part(blob, ball(0.035, 6), '#ff9ab0', 0.16 * s, 0.19, 0.21).scale.z = 0.4;
+  }
+  k.part(blob, cyl(0.015, 0.02, 0.14, 5), '#3f8a46', 0, 0.5, 0);
+  const leaf = k.pivot(blob, 0, 0.56, 0);
+  k.part(leaf, ball(0.09, 8), '#62b84a', 0.08, 0, 0).scale.set(1.3, 0.3, 0.8);
+  return k.done((t, walk, moving) => {
+    const hop = moving ? Math.abs(Math.sin(walk * 0.9)) : 0;
+    blob.position.y = hop * 0.22;
+    const squash = moving ? 0.88 + hop * 0.25 : 1 + Math.sin(t * 4) * 0.05;
+    blob.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
+    leaf.rotation.z = Math.sin(t * 5) * 0.25;
+  });
+};
+
+const petOwl: Build = () => {
+  const k = new Kit();
+  const body = k.pivot(k.root, 0, 0, 0);
+  k.part(body, ball(0.24, 14), '#8a7ac0', 0, 0.3, 0).scale.set(1, 1.2, 0.95);
+  k.part(body, ball(0.18), '#d8ccf4', 0, 0.24, 0.1).scale.set(0.9, 1.1, 0.8);
+  for (const s of [-1, 1]) {
+    k.part(body, cone(0.06, 0.16, 4), '#6a5a9a', 0.14 * s, 0.6, 0, 0, 0, -0.3 * s);
+    k.part(body, cyl(0.09, 0.09, 0.04, 14), '#fff0b0', 0.1 * s, 0.42, 0.2, Math.PI / 2);
+    k.part(body, ball(0.045, 8), '#1a1420', 0.1 * s, 0.42, 0.225);
+  }
+  k.part(body, cone(0.035, 0.1, 5), '#f0a030', 0, 0.35, 0.26, Math.PI * 0.75);
+  const wings = [-1, 1].map((s) => {
+    const p = k.pivot(body, 0.2 * s, 0.36, 0);
+    k.part(p, ball(0.2, 10), '#6a5a9a', 0.17 * s, 0, 0).scale.set(1.2, 0.22, 0.8);
+    return p;
+  });
+  return k.done((t) => {
+    const f = Math.sin(t * 8) * 0.6;
+    wings[0].rotation.z = -f;
+    wings[1].rotation.z = f;
+    body.position.y = Math.sin(t * 2.6) * 0.08;
+  }, 0.75);
+};
+
+const petDrake: Build = () => {
+  const k = new Kit();
+  const skin = '#5a9ae0';
+  const body = k.pivot(k.root, 0, 0, 0);
+  k.part(body, ball(0.23, 14), skin, 0, 0.3, 0).scale.set(1, 0.95, 1.2);
+  k.part(body, ball(0.17), '#d0e8ff', 0, 0.24, 0.11);
+  const head = k.pivot(body, 0, 0.56, 0.24);
+  k.part(head, ball(0.19, 14), skin, 0, 0, 0);
+  k.part(head, ball(0.11), skin, 0, -0.05, 0.16).scale.set(1.1, 0.8, 1);
+  for (const s of [-1, 1]) {
+    k.part(head, cone(0.035, 0.18, 5), '#fff0d0', 0.09 * s, 0.2, -0.06, -0.5, 0, -0.2 * s);
+    k.part(head, ball(0.04, 8), '#1a1420', 0.1 * s, 0.05, 0.15);
+    k.part(head, ball(0.014, 5), '#ffffff', 0.09 * s, 0.07, 0.185, 0, 0, 0, 1);
+  }
+  const wings = [-1, 1].map((s) => {
+    const p = k.pivot(body, 0.12 * s, 0.42, -0.05);
+    p.add(wing(k, new THREE.Group(), s, '#2a4a8a', 0.5, 0.45));
+    return p;
+  });
+  const tail = k.pivot(body, 0, 0.26, -0.24);
+  k.part(tail, cone(0.09, 0.42, 7), skin, 0, 0, -0.19, -Math.PI / 2);
+  k.part(tail, ball(0.07, 8), '#ff9a30', 0, 0, -0.42, 0, 0, 0, 0.8);
+  legs(k, body, '#3a7ac0', 0.11, 0.1, -0.1, 0.16, 0.045);
+  return k.done((t) => {
+    const f = Math.sin(t * 11) * 0.6;
+    wings[0].rotation.z = 0.2 - f;
+    wings[1].rotation.z = -0.2 + f;
+    tail.rotation.y = Math.sin(t * 3) * 0.5;
+    body.position.y = Math.sin(t * 3.4) * 0.07;
+    head.rotation.z = Math.sin(t * 1.1) * 0.1;
+  }, 0.45);
+};
+
 const MONSTERS: Record<string, Build> = {
+  pet_fox: petFox,
+  pet_slime: petSlime,
+  pet_owl: petOwl,
+  pet_drake: petDrake,
   dummy,
   bat,
   wisp: wisp('#ff8a2a', '#ffe68a'),

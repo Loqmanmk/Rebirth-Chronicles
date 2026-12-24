@@ -35,6 +35,7 @@ Without it the game works as guest only.
 - Stats panel: C
 - Achievements, daily quests and friends: H
 - Friends (gifts, side missions), next to someone you have met: T
+- Your pet (look after it, change companion, new name): P
 - Music on/off: M, sound effects on/off: N
 - World map: Tab
 - Pause menu (volume, objective arrow, 3D / 2D view, controls, save and return to title): Esc
@@ -73,9 +74,9 @@ point of the story (with the right level, spells, guild and items). It is not in
 ### More to make the world alive (and to play with friends)
 
 - [x] Step 14 — Day and night, 4 seasons, weather (rain, storms, snow, fog), Winter Festival and Harvest Night (real calendar)
-- [x] Step 15 — 37 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
+- [x] Step 15 — 40 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
 - [x] Step 16 — Friendships with 17 people (T): chat, one gift a day, hearts and secrets; 8 side missions; wildflowers to pick
-- [ ] Step 17 — A pet companion that follows you and helps in fights
+- [x] Step 17 — Four pets to befriend (P): fox pup, baby slime, library owl, baby drake. They follow you, fight, grow, and each has a talent
 - [ ] Step 18 — Fishing and cooking
 - [ ] Step 19 — Decorate your Homestead
 - [ ] Step 20 — Hidden bosses and treasures, photo mode
@@ -113,6 +114,8 @@ src/
   three/sky3d.ts       sky, sun and moon, rain and snow, seasons in 3D
   world/festivals.ts   festival decorations
   story/friends.ts     friendships, gifts and side missions
+  story/pets.ts        the four pets: befriending, levels, the pet menu
+  entities/Pet.ts      your pet in the world: following and fighting
   world/flowers.ts     wildflowers to pick, new ones each game day
   world/sideObjects.ts the lost cat, the lost flute...
   online/account.ts    Google sign-in, guest play, online saves (Firebase)

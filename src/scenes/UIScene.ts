@@ -3,6 +3,7 @@ import { timeLabel, WEATHER_NAMES, type ClockState } from '../systems/clock';
 import { use3D } from '../three/World3D';
 import { ProgressPanel } from '../ui/ProgressPanel';
 import { friendConversation, sideObjectives } from '../story/friends';
+import { petMenu } from '../story/pets';
 import { sound } from '../audio/sound';
 import { SPELLS, SPELL_BY_ID, type SpellId } from '../magic/spells';
 import type { Stats } from '../systems/progression';
@@ -277,7 +278,7 @@ export class UIScene extends Phaser.Scene {
         width / 2,
         height - 118,
         'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R\n' +
-          'Talk: E    Friends: T    Guild: G    Bag: I    Stats: C    Journey: H    Music: M    Sounds: N    Map: Tab    Pause: Esc',
+          'Talk: E    Friends: T    Pet: P    Guild: G    Bag: I    Stats: C    Journey: H    Music: M    Sounds: N    Map: Tab    Pause: Esc',
         {
           fontFamily: FONT,
           fontSize: '14px',
@@ -398,6 +399,7 @@ export class UIScene extends Phaser.Scene {
       if (this.dialogue.isOpen || this.bag.open || this.workbench.open || this.pause.open || this.travel.open || this.worldMap.open) return;
       this.progress.toggle();
     });
+    this.input.keyboard!.on('keydown-P', () => this.openPetMenu());
     const openProgress = () => this.progress.show();
     this.game.events.on('open-progress', openProgress);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('open-progress', openProgress));
@@ -413,6 +415,7 @@ export class UIScene extends Phaser.Scene {
         if (!this.dialogue.isOpen && !this.workbench.open) this.bag.toggle();
       },
       map: () => this.toggleMap(),
+      pet: () => this.openPetMenu(),
       pause: () => {
         if (this.pause.open) this.pause.close();
         else if (!this.dialogue.isOpen && !this.bag.open && !this.workbench.open) this.pause.show();
@@ -504,9 +507,26 @@ export class UIScene extends Phaser.Scene {
     this.tweens.add({ targets: this.savedNote, alpha: 0.9, duration: 300, hold: 1200, yoyo: true });
   }
 
+  /** P: look after your pet, or change who comes along */
+  private openPetMenu(): void {
+    const world = this.scene.get('World') as unknown as { player?: { busy: boolean; dead: boolean } };
+    if (!this.scene.isActive('World') || !world.player || world.player.busy || world.player.dead) return;
+    if (this.dialogue.isOpen || this.progress.open || this.bag.open || this.workbench.open || this.pause.open || this.travel.open || this.worldMap.open) return;
+    if (!petMenu(memory)) {
+      this.game.events.emit('toast', 'You have no pet yet.\nThey say a fox pup lives beside the north road of Willowbrook.');
+      return;
+    }
+    this.game.events.emit('player-busy', true);
+    this.startDialogue('pet-menu');
+  }
+
   private startDialogue(npcId: string): void {
     // "friend:<id>" (key T) is built fresh from what the game remembers right now
-    const conv = npcId.startsWith('friend:') ? friendConversation(npcId.slice(7), memory) : CONVERSATIONS[npcId];
+    const conv = npcId.startsWith('friend:')
+      ? friendConversation(npcId.slice(7), memory)
+      : npcId === 'pet-menu'
+        ? petMenu(memory)
+        : CONVERSATIONS[npcId];
     if (conv) this.dialogue.open(conv);
     else this.game.events.emit('dialogue-close');
   }

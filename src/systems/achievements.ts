@@ -1,4 +1,5 @@
 import type { Memory } from '../story/memory';
+import { bestPetLevel, MAX_PET_LEVEL, ownedPets, PET_IDS } from '../story/pets';
 import { countFriends, MAX_HEARTS, missionsHelped, SIDE_MISSIONS } from '../story/friends';
 
 /**
@@ -74,6 +75,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'friends', name: 'Loved by Many', desc: 'Reach 3 hearts with 5 people', value: (m) => countFriends(m, 3), goal: 5, gold: 120 },
   { id: 'best', name: 'Best Friends', desc: 'Reach 5 hearts with someone', value: (m) => countFriends(m, MAX_HEARTS), goal: 1, gold: 120 },
   { id: 'helper', name: 'A Helping Hand', desc: 'Finish every side mission', value: missionsHelped, goal: SIDE_MISSIONS.length, gold: 250 },
+  { id: 'pet', name: 'Never Alone', desc: 'Befriend a pet', value: (m) => ownedPets(m).length, goal: 1, gold: 40 },
+  { id: 'pets', name: 'Animal Friend', desc: 'Befriend every pet', value: (m) => ownedPets(m).length, goal: PET_IDS.length, gold: 200 },
+  { id: 'petmax', name: 'Fully Grown', desc: 'Raise a pet to level 5', value: bestPetLevel, goal: MAX_PET_LEVEL, gold: 150 },
   { id: 'daily', name: 'Daily Hero', desc: 'Complete 10 daily quests', value: (m) => m.num('dailyDone'), goal: 10, gold: 120 },
   { id: 'loyal', name: 'Loyal Friend', desc: 'Play 7 days in a row', value: (m) => m.num('loginStreak'), goal: 7, gold: 150 },
 ];

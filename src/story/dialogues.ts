@@ -1,4 +1,5 @@
 import { FRIEND_CONVERSATIONS } from './friends';
+import { PET_CONVERSATIONS } from './pets';
 import { ACADEMY_CONVERSATIONS } from './academyDialogues';
 import type { Conversation } from './dialogue';
 import { heroName } from '../art/playerLook';
@@ -407,4 +408,5 @@ export const CONVERSATIONS: Record<string, Conversation> = {
   ...MASTER_CONVERSATIONS,
   ...UX_CONVERSATIONS,
   ...FRIEND_CONVERSATIONS,
+  ...PET_CONVERSATIONS,
 };

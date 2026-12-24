@@ -215,7 +215,7 @@ export class WorldScene extends Phaser.Scene {
     this.talkKey = this.input.keyboard!.addKey('E');
     this.friendKey = this.input.keyboard!.addKey('T');
     this.friendMarks = this.npcs
-      .filter((npc) => FRIEND_BY_ID[npc.spawn.id])
+      .filter((npc) => FRIEND_BY_ID[npc.spawn.id] || npc.spawn.id.startsWith('pet_'))
       .map((npc) => ({
         npc,
         label: this.add
@@ -782,7 +782,8 @@ export class WorldScene extends Phaser.Scene {
   /** Show the E prompt near someone and start a conversation on E. */
   private drawFriendMarks(): void {
     for (const { npc, label } of this.friendMarks) {
-      const mark = npc.visible ? friendMark(memory, npc.spawn.id) : null;
+      // a heart above animals you can befriend
+      const mark = !npc.visible ? null : npc.spawn.id.startsWith('pet_') ? '♥' : friendMark(memory, npc.spawn.id);
       label.setVisible(mark !== null);
       if (mark && label.text !== mark) label.setText(mark);
     }

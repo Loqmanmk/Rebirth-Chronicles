@@ -600,6 +600,7 @@ export class World3D {
       if (SKIP_KEYS.has(key)) return;
       const enemy = this.enemySet.has(obj) ? (obj as Enemy) : null;
       if (CHARACTER_STYLES[key]) this.mirrorCharacter(obj, obj === this.link.player, dt);
+      else if (key.startsWith('pet_')) this.mirrorMonster(obj as Enemy, dt, key); // your pet, or one to befriend
       else if (key === 'wildflower') this.addModel(obj, key); // grows while you are on the map; a model from now on
       else if (enemy && (enemy.kind === 'slime' || enemy.kind === 'king')) this.mirrorSlime(enemy, dt);
       else if (enemy && this.mirrorMonster(enemy, dt)) return;
@@ -783,12 +784,12 @@ export class World3D {
   // ---------------------------------------------------------------- monsters and bosses
 
   /** A 3D monster for this enemy. Returns false when it has no 3D model (then it is a picture). */
-  private mirrorMonster(e: Enemy, dt: number): boolean {
+  private mirrorMonster(e: Enemy, dt: number, kind: string = e.kind): boolean {
     let m = this.own(e, 'monster') as MonsterMirror | undefined;
     const x = e.x / TILE;
-    const z = (e.y + e.displayHeight / 2 - 1) / TILE;
+    const z = (e.y + (1 - e.originY) * e.displayHeight - 1) / TILE;
     if (!m) {
-      const rig = buildMonster(e.kind);
+      const rig = buildMonster(kind);
       if (!rig) return false;
       this.scene.add(rig.root);
       m = { kind: 'monster', rig, x, z, yaw: 0, walk: 0, faded: false, seen: 0 };
