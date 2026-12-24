@@ -97,7 +97,7 @@ export function bondedPet(m: Memory): PetId | null {
 
 /** what a soul never forgets: achievements, the fish book, recipes, favourite gifts, your garden... */
 const KEEP = new Set([
-  'life', 'lives', 'heroName', 'look', 'photos', 'goldSlimes', 'dailyDone', 'loginDate', 'loginStreak', 'decor', 'decorCleared',
+  'life', 'lives', 'heroName', 'look', 'hero', 'photos', 'goldSlimes', 'dailyDone', 'loginDate', 'loginStreak', 'decor', 'decorCleared',
   'pastKills', 'pastSword', 'pastCasts', 'pastSlimes',
 ]);
 const KEEP_PREFIX = ['ach_', 'caught_', 'fishBest_', 'cooked_', 'knows_', 'soul_', 'festivalGift', 'sawEnding_'];

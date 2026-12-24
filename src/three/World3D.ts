@@ -111,15 +111,14 @@ class Engine {
   }
 
   /** One big picture of a scene (for photo mode). */
-  picture(scene: THREE.Scene, camera: THREE.Camera, w: number, h: number): HTMLCanvasElement {
+  picture(scene: THREE.Scene, camera: THREE.Camera, w: number, h: number, copy = document.createElement('canvas')): HTMLCanvasElement {
     const ratio = this.renderer.getPixelRatio();
     this.renderer.setPixelRatio(1);
     this.renderer.setSize(w, h, false);
     this.renderer.render(scene, camera);
     // copy it at once: the graphics card forgets the picture after this turn
-    const copy = document.createElement('canvas');
-    copy.width = w;
-    copy.height = h;
+    if (copy.width !== w) copy.width = w;
+    if (copy.height !== h) copy.height = h;
     copy.getContext('2d')!.drawImage(this.canvas, 0, 0);
     this.renderer.setPixelRatio(ratio);
     this.rect = ''; // back to the screen size at the next frame
@@ -150,6 +149,12 @@ class Engine {
 }
 
 let engine: Engine | null = null;
+
+/** Draws another small scene (the creator's portrait) into a 2D canvas, with the same renderer. */
+export function takePicture(game: Phaser.Game, scene: THREE.Scene, camera: THREE.Camera, into: HTMLCanvasElement): void {
+  engine ??= new Engine(game);
+  engine.picture(scene, camera, into.width, into.height, into);
+}
 
 // ---------------------------------------------------------------- 2D art -> 3D textures
 
@@ -220,6 +225,8 @@ interface CharMirror {
   kind: 'char';
   rig: CharRig;
   key: string;
+  /** the colours it was built with: a new object when the look changes */
+  style: (typeof CHARACTER_STYLES)[string];
   x: number;
   z: number;
   yaw: number;
@@ -774,7 +781,7 @@ export class World3D {
     // the co-op friend: a hero too, but only a picture that follows the messages (src/coop/Friend.ts)
     const isFriend = obj.getData('friend') === true;
     let m = this.own(obj, 'char') as CharMirror | undefined;
-    if (m && m.key !== key) {
+    if (m && (m.key !== key || m.style !== CHARACTER_STYLES[key])) {
       // the hero grew up or changed their look
       this.scene.remove(m.rig.root);
       m = undefined;
@@ -796,7 +803,7 @@ export class World3D {
       });
       if (isPlayer) addSilhouette(rig);
       this.scene.add(rig.root);
-      m = { kind: 'char', rig, key, x, z: feetZ, yaw: 0, walk: 0, swing: 0, lastAttack: -1, seen: 0 };
+      m = { kind: 'char', rig, key, style: st, x, z: feetZ, yaw: 0, walk: 0, swing: 0, lastAttack: -1, seen: 0 };
       this.mirrors.set(obj, m);
     }
     m.seen = this.frameNo;
@@ -855,9 +862,9 @@ export class World3D {
       }
       const anime = animeHero();
       const worn = rig.root.userData.anime as AnimeHero | null | undefined;
-      if (worn && worn !== anime) {
-        // another hero was chosen: take this one off, and build a new body at the next frame
-        worn.leave();
+      if (worn && (worn !== anime || worn.rig !== rig)) {
+        // another hero was chosen, or the creator borrowed this one: build a new body at the next frame
+        if (worn.rig === rig) worn.leave();
         rig.root.userData.anime = null;
         m.key = '';
       } else if (anime) {
@@ -1326,7 +1333,7 @@ function applyTint(mat: THREE.MeshLambertMaterial, obj: Phaser.GameObjects.Image
   mat.opacity = a;
 }
 
-function animateRig(rig: CharRig, walk: number, amount: number, t: number): void {
+export function animateRig(rig: CharRig, walk: number, amount: number, t: number): void {
   const s = Math.sin(walk);
   rig.legL.rotation.x = s * 0.75 * amount;
   rig.legR.rotation.x = -s * 0.75 * amount;
@@ -1338,7 +1345,7 @@ function animateRig(rig: CharRig, walk: number, amount: number, t: number): void
 }
 
 /** Photo mode poses, on top of the standing animation. */
-function strikePose(rig: CharRig, pose: Pose, t: number): void {
+export function strikePose(rig: CharRig, pose: Pose, t: number): void {
   if (pose === 'none' && !rig.root.userData.posed) return;
   rig.root.userData.posed = pose !== 'none';
   const { armL, armR, legL, legR, body } = rig;

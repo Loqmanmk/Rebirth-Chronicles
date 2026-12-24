@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
+import { memory } from '../story/memory';
 import { toon, type CharRig } from './models';
 
 /**
@@ -11,7 +12,7 @@ import { toon, type CharRig } from './models';
  * knees, elbows, fingers, blinking, a smile, and hair and coat that move.
  */
 
-/** the heroes to choose from (Esc > Hero); classic is the simple 3D hero with the creator's colours */
+/** the heroes to choose from (character creator, or Esc > Hero); classic is the simple 3D hero with the creator's colours */
 export const HEROES = [
   { id: 'classic', name: 'Classic', file: '' },
   { id: 'boy', name: 'Anime boy', file: 'characters/hero-boy.vrm' },
@@ -24,50 +25,77 @@ const KEY = 'rebirth-anime-hero';
 const ARM_DOWN = 1.27;
 const HEAD = 1.14;
 
-let chosen: HeroId = 'classic';
+/** the last choice on this device: for a new game, and for saves older than this choice */
+let last: HeroId = 'classic';
 try {
   const saved = localStorage.getItem(KEY);
   // '1' was the boy, when he was the only one
-  chosen = saved === '1' ? 'boy' : (HEROES.find((h) => h.id === saved)?.id ?? 'classic');
+  last = saved === '1' ? 'boy' : (HEROES.find((h) => h.id === saved)?.id ?? 'classic');
 } catch {
   // private browsing: the choice is just not remembered
 }
 
+/** The hero of this adventure (flag 'hero', so it is part of the save). */
+function current(): (typeof HEROES)[number] {
+  const id = memory.get('hero') ?? last;
+  return HEROES.find((h) => h.id === id) ?? HEROES[0];
+}
+
 export function animeOn(): boolean {
-  return chosen !== 'classic';
+  return current().id !== 'classic';
 }
 
 export function heroChoice(): string {
-  return HEROES.find((h) => h.id === chosen)!.name;
+  return current().name;
 }
 
-/** The next (1) or previous (-1) hero of the list. */
-export function changeHero(d: number): void {
-  const i = HEROES.findIndex((h) => h.id === chosen);
-  chosen = HEROES[(i + d + HEROES.length) % HEROES.length].id;
+/** Writes the hero in the save (the creator does it even when the choice was not touched). */
+export function keepHero(id: HeroId = current().id): void {
+  last = id;
+  memory.set('hero', id);
   try {
-    localStorage.setItem(KEY, chosen);
+    localStorage.setItem(KEY, id);
   } catch {
     // not remembered
   }
 }
 
-/** Heroes already asked for: null while downloading (or if it failed). */
-const loaded = new Map<HeroId, AnimeHero | null>();
+/** The next (1) or previous (-1) hero of the list. */
+export function changeHero(d: number): void {
+  const i = HEROES.indexOf(current());
+  keepHero(HEROES[(i + d + HEROES.length) % HEROES.length].id);
+}
+
+/** Heroes already asked for: null while downloading. */
+const loaded = new Map<HeroId, AnimeHero | 'failed' | null>();
 
 /** The chosen anime hero, or null: classic chosen, or still downloading (the simple hero is shown meanwhile). */
 export function animeHero(): AnimeHero | null {
-  if (!animeOn()) return null;
-  const id = chosen;
+  const { id, file } = current();
+  if (!file) return null;
   if (!loaded.has(id)) {
-    // on an error it stays null: the simple hero is kept, without trying again every frame
     loaded.set(id, null);
-    load(HEROES.find((h) => h.id === id)!.file).then(
+    load(file).then(
       (h) => loaded.set(id, h),
-      (e) => console.warn('The anime hero could not be loaded', e),
+      (e) => {
+        // the simple hero is kept, without trying again every frame
+        loaded.set(id, 'failed');
+        console.warn('The anime hero could not be loaded', e);
+      },
     );
   }
-  return loaded.get(id) ?? null;
+  const hero = loaded.get(id);
+  return hero === 'failed' ? null : (hero ?? null);
+}
+
+/** The download of the chosen hero did not work (no internet...). */
+export function heroFailed(): boolean {
+  return loaded.get(current().id) === 'failed';
+}
+
+/** Forget failed downloads, to try them once more. */
+export function retryHeroes(): void {
+  for (const [id, h] of loaded) if (h === 'failed') loaded.delete(id);
 }
 
 async function load(file: string): Promise<AnimeHero> {
