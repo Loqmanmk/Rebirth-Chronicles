@@ -17,7 +17,8 @@ const CONTROLS = [
   ['Decorate your Homestead', 'B'],
   ['Guild technique', 'G'],
   ['Bag', 'I'],
-  ['Achievements and daily quests', 'H'],
+  ['Journey: goals, friends, secrets', 'H'],
+  ['Photo mode', 'V'],
   ['Stats', 'C'],
   ['World map', 'Tab'],
   ['Music / sounds on-off', 'M / N'],
@@ -77,7 +78,7 @@ export class PauseMenu {
 
     // the controls page
     const cW = 460;
-    const cH = 506;
+    const cH = 524;
     const cBg = scene.add
       .rectangle((width - cW) / 2, (height - cH) / 2, cW, cH, 0x1a1420, 0.98)
       .setOrigin(0)
@@ -86,7 +87,7 @@ export class PauseMenu {
       .text(width / 2, (height - cH) / 2 + 14, 'Controls', { fontFamily: FONT, fontSize: '22px', color: '#ffd860' })
       .setOrigin(0.5, 0);
     const rows = CONTROLS.flatMap(([what, key], i) => {
-      const y = (height - cH) / 2 + 56 + i * 26;
+      const y = (height - cH) / 2 + 50 + i * 25.5;
       return [
         scene.add.text((width - cW) / 2 + 30, y, what, { fontFamily: FONT, fontSize: '16px', color: '#fff4d6' }),
         scene.add

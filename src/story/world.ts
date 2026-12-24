@@ -44,6 +44,8 @@ export interface StoryHooks {
   /** a conversation asked for something (runs after the conversation closes) */
   onEvent?(w: WorldApi, name: string): void;
   onEnemyKilled?(w: WorldApi, enemy: Enemy): void;
+  /** the player casts a fishing line. Return true when something else happens instead. */
+  onFish?(w: WorldApi, liquid: string): boolean;
   /** the player fainted. Return a text to replace the usual wake-up message. */
   onFainted?(w: WorldApi): string | void;
 }

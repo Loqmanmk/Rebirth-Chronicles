@@ -217,23 +217,22 @@ const sentinel = (stone: string, eye: string): Build => () => {
   });
 };
 
-const golem: Build = () => {
+const golemOf = (stone: string, dark: string, gems: string[]): Build => () => {
   const k = new Kit();
-  const stone = '#6a7a9a';
   const body = k.pivot(k.root, 0, 0, 0);
   const legL = k.pivot(body, -0.3, 0.7, 0);
   const legR = k.pivot(body, 0.3, 0.7, 0);
-  for (const l of [legL, legR]) k.part(l, faceted(box(0.36, 0.7, 0.4)), '#55627e', 0, -0.35, 0);
+  for (const l of [legL, legR]) k.part(l, faceted(box(0.36, 0.7, 0.4)), dark, 0, -0.35, 0);
   k.part(body, faceted(new THREE.DodecahedronGeometry(0.62, 0)), stone, 0, 1.15, 0).scale.set(1.15, 0.9, 0.8);
-  k.part(body, new THREE.OctahedronGeometry(0.16, 0), '#7fd8ff', 0, 1.2, 0.48, 0, 0, 0, 0.9);
+  k.part(body, new THREE.OctahedronGeometry(0.16, 0), gems[0], 0, 1.2, 0.48, 0, 0, 0, 0.9);
   k.part(body, faceted(box(0.42, 0.36, 0.38)), stone, 0, 1.8, 0.05);
-  k.part(body, box(0.3, 0.06, 0.02), '#9fe8ff', 0, 1.82, 0.25, 0, 0, 0, 1);
+  k.part(body, box(0.3, 0.06, 0.02), gems[1], 0, 1.82, 0.25, 0, 0, 0, 1);
   const armL = k.pivot(body, -0.78, 1.45, 0);
   const armR = k.pivot(body, 0.78, 1.45, 0);
   for (const [a, s] of [[armL, -1], [armR, 1]] as const) {
     k.part(a, faceted(box(0.34, 0.85, 0.36)), stone, 0, -0.42, 0);
-    k.part(a, faceted(new THREE.DodecahedronGeometry(0.26, 0)), '#55627e', 0, -0.9, 0.04);
-    k.part(a, new THREE.OctahedronGeometry(0.14, 0), '#9fe8ff', 0.1 * s, 0.18, 0, 0, 0, 0.4 * s, 0.8).scale.set(0.8, 1.8, 0.8);
+    k.part(a, faceted(new THREE.DodecahedronGeometry(0.26, 0)), dark, 0, -0.9, 0.04);
+    k.part(a, new THREE.OctahedronGeometry(0.14, 0), gems[s < 0 ? 2 : 3], 0.1 * s, 0.18, 0, 0, 0, 0.4 * s, 0.8).scale.set(0.8, 1.8, 0.8);
   }
   return k.done((t, walk, moving) => {
     const s = moving ? Math.sin(walk * 0.7) * 0.35 : 0;
@@ -242,6 +241,74 @@ const golem: Build = () => {
     armL.rotation.x = -s + Math.sin(t * 1.5) * 0.05;
     armR.rotation.x = s - Math.sin(t * 1.5) * 0.05;
     body.position.y = Math.sin(t * 1.6) * 0.02;
+  });
+};
+
+/** Old Mossback: a giant toad with a garden on its back */
+const mossback: Build = () => {
+  const k = new Kit();
+  const skin = '#4a6a3a';
+  const body = k.pivot(k.root, 0, 0, 0);
+  k.part(body, ball(0.95, 18), skin, 0, 0.72, 0).scale.set(1.15, 0.72, 1);
+  k.part(body, ball(0.72, 16), '#b8c088', 0, 0.55, 0.36).scale.set(1.1, 0.7, 0.9);
+  k.part(body, box(1.25, 0.04, 0.05), '#2a3a20', 0, 0.68, 0.97);
+  const moss = ['#5f9a4a', '#6fae52', '#528a42'];
+  [[-0.4, 1.32, -0.2, 0.42], [0.35, 1.36, -0.1, 0.4], [0, 1.4, -0.5, 0.45], [0, 1.3, 0.2, 0.3]].forEach(([x, y, z, r], i) =>
+    k.part(body, faceted(new THREE.IcosahedronGeometry(r, 1)), moss[i % 3], x, y, z).scale.y = 0.55,
+  );
+  for (let i = 0; i < 7; i++) k.part(body, ball(0.07, 7), i % 2 ? '#ff9ac0' : '#ffe680', Math.cos(i * 2.4) * 0.5, 1.58 + (i % 3) * 0.03, -0.15 + Math.sin(i * 2.4) * 0.4);
+  for (const s of [-1, 1]) {
+    k.part(body, ball(0.25, 12), skin, 0.55 * s, 1.2, 0.55);
+    k.part(body, ball(0.2, 12), '#e8d060', 0.57 * s, 1.24, 0.66, 0, 0, 0, 0.4);
+    k.part(body, box(0.2, 0.07, 0.04), '#1a1420', 0.58 * s, 1.24, 0.86);
+    k.part(body, capsule(0.17, 0.4), '#3a5a2e', 0.85 * s, 0.32, 0.55, 0, 0, 0.35 * s);
+    k.part(body, ball(0.22, 10), '#3a5a2e', 0.98 * s, 0.1, 0.72).scale.set(1.2, 0.45, 1.4);
+    k.part(body, ball(0.45, 12), '#3a5a2e', 0.95 * s, 0.42, -0.35).scale.set(0.7, 0.9, 1.1);
+  }
+  const crown = k.pivot(body, 0, 1.75, 0.1);
+  k.part(crown, cyl(0.3, 0.26, 0.16, 6), '#e8c84a', 0, 0, 0, 0, 0, 0, 0.3);
+  for (let i = 0; i < 6; i++) k.part(crown, cone(0.06, 0.18, 4), '#e8c84a', Math.cos((i / 6) * 6.28) * 0.25, 0.15, Math.sin((i / 6) * 6.28) * 0.25, 0, 0, 0, 0.3);
+  return k.done((t, walk, moving) => {
+    const hop = moving ? Math.abs(Math.sin(walk * 0.45)) : 0;
+    body.position.y = hop * 0.45;
+    const puff = 1 + Math.sin(t * 2.2) * 0.03 - (moving ? (0.3 - hop * 0.3) * 0.3 : 0);
+    body.scale.set(1 / Math.sqrt(puff), puff, 1 / Math.sqrt(puff));
+  });
+};
+
+/** Moonhorn: a white stag with moonlight in its antlers */
+const moonhorn: Build = () => {
+  const k = new Kit();
+  const fur = '#e0e6f4';
+  const moon = '#9fd0ff';
+  const body = k.pivot(k.root, 0, 0, 0);
+  k.part(body, capsule(0.33, 0.75), fur, 0, 1.15, 0, Math.PI / 2);
+  k.part(body, ball(0.36), '#ffffff', 0, 1.2, 0.4);
+  const neck = k.pivot(body, 0, 1.35, 0.55);
+  k.part(neck, capsule(0.17, 0.5), fur, 0, 0.25, 0.1, 0.4);
+  const head = k.pivot(neck, 0, 0.62, 0.28);
+  k.part(head, ball(0.2), '#f0f4ff', 0, 0, 0).scale.set(0.9, 0.95, 1.2);
+  k.part(head, capsule(0.1, 0.16), '#f0f4ff', 0, -0.05, 0.25, Math.PI / 2);
+  k.part(head, ball(0.045, 6), '#4a5470', 0, -0.03, 0.42);
+  k.eyes(head, '#5a90ff', 0.13, 0.05, 0.13, 0.04);
+  for (const s of [-1, 1]) {
+    k.part(head, cone(0.07, 0.22, 5), fur, 0.2 * s, 0.1, -0.08, 0, 0, -1.2 * s);
+    const horn = k.pivot(head, 0.1 * s, 0.16, -0.05);
+    const branch = (x: number, y: number, z: number, len: number, rz: number, r = 0.035) => k.part(horn, cyl(r * 0.6, r, len, 6), moon, x * s, y, z, 0, 0, rz * s, 0.9);
+    branch(0.12, 0.25, 0, 0.6, -0.45, 0.045);
+    branch(0.36, 0.62, 0, 0.55, -0.35);
+    branch(0.42, 0.36, 0.02, 0.4, -1.1);
+    branch(0.14, 0.7, 0, 0.42, 0.35);
+    branch(0.62, 0.72, 0, 0.35, -0.9);
+    k.part(horn, ball(0.07, 8), '#ffffff', 0.47 * s, 0.92, 0, 0, 0, 0, 1);
+  }
+  k.part(head, ball(0.13, 12), '#f4f8ff', 0, 0.75, -0.05, 0, 0, 0, 1);
+  k.part(body, ball(0.14), '#ffffff', 0, 1.35, -0.68);
+  const l = legs(k, body, '#c4cce0', 0.2, 0.42, -0.42, 0.95, 0.065);
+  return k.done((t, walk, moving) => {
+    walkLegs(l, walk * 1.2, moving, 0.75);
+    body.position.y = moving ? Math.abs(Math.sin(walk * 1.2)) * 0.08 : 0;
+    neck.rotation.x = moving ? 0.15 : Math.sin(t * 0.9) * 0.08;
   });
 };
 
@@ -617,7 +684,10 @@ const MONSTERS: Record<string, Build> = {
   stormwisp: wisp('#7fd0ff', '#e8f8ff'),
   sentinel: sentinel('#8a8698', '#7fd8ff'),
   skyguard: sentinel('#e8dcb0', '#ffd860'),
-  golem,
+  golem: golemOf('#6a7a9a', '#55627e', ['#7fd8ff', '#9fe8ff', '#9fe8ff', '#9fe8ff']),
+  prism: golemOf('#d8d0e8', '#a89cc4', ['#ffd860', '#ff6a5a', '#5ac8ff', '#7be09a']),
+  mossback,
+  moonhorn,
   wolf,
   thornling,
   salamander,

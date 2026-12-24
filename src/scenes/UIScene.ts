@@ -7,6 +7,7 @@ import { petMenu } from '../story/pets';
 import { Fishing } from '../minigames/Fishing';
 import { CookPanel } from '../ui/CookPanel';
 import { DecorPanel } from '../ui/DecorPanel';
+import { PhotoMode, type PhotoTarget } from '../ui/PhotoMode';
 import type { Liquid } from '../systems/fishing';
 import { sound } from '../audio/sound';
 import { SPELLS, SPELL_BY_ID, type SpellId } from '../magic/spells';
@@ -67,6 +68,7 @@ export class UIScene extends Phaser.Scene {
   private fishing!: Fishing;
   private cook!: CookPanel;
   private decorate!: DecorPanel;
+  private photo!: PhotoMode;
   private goldLabel!: Phaser.GameObjects.Text;
   /** day, season, time and weather */
   private clockLabel!: Phaser.GameObjects.Text;
@@ -285,7 +287,7 @@ export class UIScene extends Phaser.Scene {
         width / 2,
         height - 118,
         'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R\n' +
-          'Talk: E    Friends: T    Pet: P    Decorate: B    Guild: G    Bag: I    Stats: C    Journey: H    Music: M    Sounds: N    Map: Tab    Pause: Esc',
+          'Talk: E    Friends: T    Pet: P    Decorate: B    Guild: G    Bag: I    Stats: C    Journey: H    Photo: V    Music: M    Sounds: N    Map: Tab    Pause: Esc',
         {
           fontFamily: FONT,
           fontSize: '14px',
@@ -385,6 +387,9 @@ export class UIScene extends Phaser.Scene {
     this.fishing = new Fishing(this);
     const startFishing = (map: MapId, liquid: Liquid) => this.fishing.start(map, liquid);
     this.game.events.on('start-fishing', startFishing);
+    this.photo = new PhotoMode(this);
+    this.input.keyboard!.on('keydown-V', () => this.openPhoto());
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.photo.close());
     this.decorate = new DecorPanel(this);
     this.input.keyboard!.on('keydown-B', () => this.openDecorate());
     this.cook = new CookPanel(this, (r) => this.game.events.emit('meal-cooked', r));
@@ -436,6 +441,7 @@ export class UIScene extends Phaser.Scene {
       map: () => this.toggleMap(),
       pet: () => this.openPetMenu(),
       decorate: () => this.openDecorate(),
+      photo: () => this.openPhoto(),
       pause: () => {
         if (this.pause.open) this.pause.close();
         else if (!this.dialogue.isOpen && !this.fishing.active && !this.cook.open && !this.decorate.open && !this.bag.open && !this.workbench.open) this.pause.show();
@@ -535,6 +541,13 @@ export class UIScene extends Phaser.Scene {
     this.tweens.add({ targets: this.savedNote, alpha: 0.9, duration: 300, hold: 1200, yoyo: true });
   }
 
+  /** V: photo mode */
+  private openPhoto(): void {
+    const world = this.scene.get('World') as unknown as { player?: { busy: boolean; dead: boolean }; photoTarget(): PhotoTarget };
+    if (this.photo.active || !this.scene.isActive('World') || !world.player || world.player.busy || world.player.dead) return;
+    this.photo.open(world.photoTarget());
+  }
+
   /** B: decorate your Homestead */
   private openDecorate(): void {
     const world = this.scene.get('World') as unknown as { mapId?: MapId; player?: { busy: boolean; dead: boolean } };
@@ -622,6 +635,7 @@ export class UIScene extends Phaser.Scene {
     this.meditation.update(delta);
     this.fishing.update(delta);
     this.decorate.update();
+    this.photo.update(delta);
 
     const chapter = currentChapter(memory, {
       level: this.registry.get('level') ?? 1,

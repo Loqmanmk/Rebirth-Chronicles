@@ -37,6 +37,7 @@ Without it the game works as guest only.
 - Friends (gifts, side missions), next to someone you have met: T
 - Fish (facing water, lava, the void or the sky) and cook (at a pot): E
 - Decorate (at your Homestead): B
+- Photo mode (free camera, poses, filters, saves a picture): V
 - Your pet (look after it, change companion, new name): P
 - Music on/off: M, sound effects on/off: N
 - World map: Tab
@@ -76,12 +77,12 @@ point of the story (with the right level, spells, guild and items). It is not in
 ### More to make the world alive (and to play with friends)
 
 - [x] Step 14 — Day and night, 4 seasons, weather (rain, storms, snow, fog), Winter Festival and Harvest Night (real calendar)
-- [x] Step 15 — 45 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
+- [x] Step 15 — 50 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
 - [x] Step 16 — Friendships with 17 people (T): chat, one gift a day, hearts and secrets; 8 side missions; wildflowers to pick
 - [x] Step 17 — Four pets to befriend (P): fox pup, baby slime, library owl, baby drake. They follow you, fight, grow, and each has a talent
 - [x] Step 18 — Fishing (12 fish in water, lava, the void and the sky) and cooking (6 recipes, meals that make you stronger for a while)
-- [x] Step 19 — Decorate your Homestead (B): 25 things to place, trophies of your victories, cosiness, and friends who visit
-- [ ] Step 20 — Hidden bosses and treasures, photo mode
+- [x] Step 19 — Decorate your Homestead (B): 29 things to place, trophies of your victories, cosiness, and friends who visit
+- [x] Step 20 — Secrets: 3 hidden bosses with relics, the Golden Slime, 10 buried treasures with riddles; photo mode (V)
 - [ ] Step 21 — Rebirth: finish the game, be born again with one power kept (new game+)
 - [ ] Step 22 — Online co-op: play with a friend in the same world
 
@@ -116,6 +117,8 @@ src/
   three/sky3d.ts       sky, sun and moon, rain and snow, seasons in 3D
   world/festivals.ts   festival decorations
   story/friends.ts     friendships, gifts and side missions
+  systems/secrets.ts   legends, Golden Slime, buried treasures (story/secretHooks.ts wakes them)
+  ui/PhotoMode.ts      photo mode
   systems/decor.ts     decorations, prices, cosiness (world/HomeDecor.ts places them, ui/DecorPanel.ts is the list)
   world/visitors.ts    friends who visit your Homestead
   systems/fishing.ts   which fish lives where and when

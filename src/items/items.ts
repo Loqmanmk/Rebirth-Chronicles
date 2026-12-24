@@ -59,6 +59,10 @@ const LOOT: Partial<Record<EnemyKind, Drop[]>> = {
   griffin: [{ item: 'pelt', count: 1 }, { item: 'skysteel', count: 1, chance: 0.35 }, { item: 'gold', count: 10 }],
   stormwisp: [{ item: 'ember', count: 1 }, { item: 'skysteel', count: 1, chance: 0.4 }, { item: 'gold', count: 10 }],
   skyguard: [{ item: 'stone', count: 2 }, { item: 'skysteel', count: 1, chance: 0.6 }, { item: 'gold', count: 12 }],
+  mossback: [{ item: 'gel', count: 8 }, { item: 'crystal', count: 2 }, { item: 'gold', count: 120 }],
+  moonhorn: [{ item: 'bark', count: 6 }, { item: 'crystal', count: 3 }, { item: 'gold', count: 180 }],
+  prism: [{ item: 'crystal', count: 8 }, { item: 'essence', count: 6 }, { item: 'skysteel', count: 3 }, { item: 'gold', count: 400 }],
+  goldslime: [{ item: 'gold', count: 80 }],
   stormwyrm: [{ item: 'skysteel', count: 8 }, { item: 'crystal', count: 4 }, { item: 'gold', count: 250 }],
 };
 

@@ -22,9 +22,11 @@ export type EnemyKind =
   // chapter 5: the Abyss
   | 'shade' | 'voideye' | 'voidknight' | 'hollow'
   // the Master years: Sky Haven
-  | 'griffin' | 'stormwisp' | 'skyguard' | 'stormwyrm';
+  | 'griffin' | 'stormwisp' | 'skyguard' | 'stormwyrm'
+  // secrets: the hidden legends, and a slime that runs away
+  | 'mossback' | 'moonhorn' | 'prism' | 'goldslime';
 
-type Behavior = 'chase' | 'flutter' | 'ranged' | 'boss' | 'duelist' | 'none';
+type Behavior = 'chase' | 'flutter' | 'ranged' | 'boss' | 'duelist' | 'flee' | 'none';
 
 interface EnemyConfig {
   name: string;
@@ -217,6 +219,41 @@ const CONFIG: Record<EnemyKind, EnemyConfig> = {
     summon: { kind: 'griffin', count: 2 },
     blink: 7000,
   },
+  // ---------------------------------------------------- secrets
+  mossback: {
+    name: 'Old Mossback', texture: 'mossback', frame: 'a', anim: 'mossback-move', behavior: 'boss',
+    hp: 120, scale: 1.4, body: { w: 28, h: 9, ox: 8, oy: 23 },
+    wanderSpeed: 0, chaseSpeed: 26, sight: 260, leash: 500,
+    damage: 2, xp: 260, respawnTime: 0, weight: 0.06, death: 'fade',
+    slam: { every: 3000, radius: 62, delay: 900, damage: 3 },
+    shot: { every: 2800, speed: 80, damage: 2, color: 0x8ad04a, keepAway: 0, spread: 3 },
+    summon: { kind: 'slime', count: 4 },
+  },
+  moonhorn: {
+    name: 'Moonhorn', texture: 'moonhorn', frame: 'a', anim: 'moonhorn-move', behavior: 'boss',
+    hp: 240, scale: 1.3, body: { w: 20, h: 8, ox: 8, oy: 32 },
+    wanderSpeed: 0, chaseSpeed: 44, sight: 260, leash: 500,
+    damage: 3, xp: 420, respawnTime: 0, weight: 0.08, death: 'fade',
+    slam: { every: 4200, radius: 50, delay: 750, damage: 3 },
+    shot: { every: 2300, speed: 110, damage: 2, color: 0x9fd0ff, keepAway: 0, spread: 5 },
+    summon: { kind: 'wolf', count: 2 },
+    blink: 5200,
+  },
+  prism: {
+    name: 'The Prism Colossus', texture: 'golem', behavior: 'boss', tint: 0xe0b0ff,
+    hp: 620, scale: 1.9, body: { w: 20, h: 8, ox: 6, oy: 22 },
+    wanderSpeed: 0, chaseSpeed: 27, sight: 260, leash: 500,
+    damage: 4, xp: 1500, respawnTime: 0, weight: 0.04, death: 'fade',
+    slam: { every: 3300, radius: 66, delay: 850, damage: 4 },
+    shot: { every: 2100, speed: 100, damage: 3, color: 0xe0a0ff, keepAway: 0, spread: 7 },
+    summon: { kind: 'wisp', count: 4 },
+  },
+  goldslime: {
+    name: 'Golden Slime', texture: 'goldslime', frame: 'a', anim: 'goldslime-move', behavior: 'flee', hops: true,
+    hp: 6, scale: 1.1, body: { w: 12, h: 8, ox: 2, oy: 4 },
+    wanderSpeed: 22, chaseSpeed: 74, sight: 100, leash: 9999,
+    damage: 0, xp: 40, respawnTime: 0, weight: 0.5, death: 'squish',
+  },
   duelist: {
     name: 'Cassius', texture: 'npc_cassius', frame: 'down0', walker: true, behavior: 'duelist',
     hp: 14, scale: 1, body: { w: 8, h: 5, ox: 4, oy: 13 },
@@ -254,6 +291,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   private nextSlamAt = 0;
   private nextBlinkAt = 0;
   private enraged = false;
+  private dodgeUntil = 0;
   private wobble = Math.random() * 1000;
   private barBack: Phaser.GameObjects.Rectangle;
   private barFill: Phaser.GameObjects.Rectangle;
@@ -366,6 +404,9 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
         case 'duelist':
           this.duel(player, dist, slow);
           break;
+        case 'flee':
+          this.flee(player, slow);
+          break;
       }
     }
     if (this.cfg.walker) this.animateWalk();
@@ -377,6 +418,19 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     const now = this.scene.time.now;
     const hop = this.cfg.hops ? 0.35 + 0.65 * Math.abs(Math.sin(now / 170)) : 1;
     this.scene.physics.moveToObject(this, player, this.cfg.chaseSpeed * hop * slow);
+  }
+
+  /** the Golden Slime: away from you, sideways when a wall is in the way, and it gets tired now and then */
+  private flee(player: Player, slow: number): void {
+    const now = this.scene.time.now;
+    const body = this.body as Phaser.Physics.Arcade.Body;
+    let angle = Phaser.Math.Angle.Between(player.x, player.y, this.x, this.y);
+    if (!body.blocked.none || !body.touching.none) this.dodgeUntil = now + 450;
+    if (now < this.dodgeUntil) angle += (Math.floor((now + this.wobble) / 900) % 2 ? 1 : -1) * 1.5;
+    const tired = (now + this.wobble) % 4200 > 3100 ? 0.35 : 1;
+    const hop = 0.5 + 0.5 * Math.abs(Math.sin(now / 110));
+    const speed = this.cfg.chaseSpeed * hop * slow * tired;
+    this.setVelocity(Math.cos(angle) * speed, Math.sin(angle) * speed);
   }
 
   /** bats: fly at you in a wobbly line */

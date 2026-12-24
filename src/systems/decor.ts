@@ -71,6 +71,15 @@ export const CATEGORIES: { name: string; items: DecorDef[] }[] = [
       { id: 'festivaltree', key: 'festival_tree', name: 'Festival Tree', price: 150, points: 7, solid: { w: 20, h: 8 }, needs: 'festivalGift', needsText: 'open a Winter Festival present' },
     ],
   },
+  {
+    name: 'Legends',
+    items: [
+      { id: 'goldslime', key: 'gold_slime_statue', name: 'Golden Slime Statue', price: 200, points: 7, solid: { w: 14, h: 6 }, needs: 'goldSlimes', needsText: 'catch the Golden Slime' },
+      { id: 'toad', key: 'toad_statue', name: 'Mossback Statue', price: 150, points: 8, solid: { w: 18, h: 8 }, needs: 'relic_toad', needsText: 'a secret of the pond' },
+      { id: 'antlers', key: 'moon_antlers', name: 'Moonlight Antlers', price: 250, points: 9, solid: { w: 12, h: 6 }, needs: 'relic_moon', needsText: 'a secret of the woods' },
+      { id: 'prism', key: 'prism_lamp', name: 'Prism Lamp', price: 350, points: 10, solid: { w: 10, h: 6 }, needs: 'relic_prism', needsText: 'a secret of the Core' },
+    ],
+  },
 ];
 
 export const DECOR = Object.fromEntries(CATEGORIES.flatMap((c) => c.items).map((d) => [d.id, d])) as Record<string, DecorDef | undefined>;

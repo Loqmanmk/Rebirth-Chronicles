@@ -781,6 +781,80 @@ B.dragon_skull = () => {
   return g;
 };
 
+// ---------------------------------------------------------------- secrets and their trophies
+
+B.glitter = () => {
+  const g = new THREE.Group();
+  const stars = [0, 1, 2, 3, 4].map((i) => add(g, new THREE.OctahedronGeometry(0.06, 0), glow(i % 2 ? '#ffffff' : '#ffe680'), Math.cos(i * 1.3) * 0.28, 0.2, -0.2 + Math.sin(i * 1.3) * 0.28));
+  tickAll(g, (t) =>
+    stars.forEach((s, i) => {
+      const k = (t * 0.7 + i * 0.2) % 1;
+      s.position.y = 0.08 + k * 0.75;
+      s.scale.setScalar(Math.sin(k * Math.PI) * 1.2 + 0.01);
+      s.rotation.y = t * 4;
+    }),
+  );
+  return g;
+};
+const plinth = (g: THREE.Group, w: number, color = '#8a8698') => {
+  add(g, box(w, 0.34, w * 0.8), color, 0, 0.17, -0.42);
+  add(g, box(w + 0.1, 0.08, w * 0.8 + 0.1), shadeHexText(color), 0, 0.38, -0.42);
+};
+const shadeHexText = (c: string) => '#' + shadeHex(c, 0.2).getHexString();
+B.toad_statue = () => {
+  const g = new THREE.Group();
+  plinth(g, 1.05);
+  const z = -0.42;
+  add(g, ball(0.42, 14), '#5a7a4a', 0, 0.72, z).scale.set(1.1, 0.75, 1);
+  add(g, ball(0.3, 12), '#a8b880', 0, 0.64, z + 0.18).scale.set(1.1, 0.7, 0.9);
+  for (const s of [-1, 1]) {
+    add(g, ball(0.12, 10), '#e8d060', 0.24 * s, 1.0, z + 0.22);
+    add(g, box(0.1, 0.03, 0.03), '#1a1420', 0.24 * s, 1.0, z + 0.34);
+    add(g, ball(0.12, 8), '#4a6a3a', 0.42 * s, 0.5, z + 0.25).scale.y = 0.5;
+  }
+  add(g, cyl(0.15, 0.13, 0.1, 6), '#e8c84a', 0, 1.12, z);
+  return g;
+};
+B.moon_antlers = () => {
+  const g = new THREE.Group();
+  plinth(g, 0.8);
+  const z = -0.42;
+  for (const s of [-1, 1]) {
+    for (const [x, y, len, rz] of [[0.12, 0.72, 0.65, -0.35], [0.33, 1.15, 0.5, -0.3], [0.4, 0.88, 0.4, -1.1], [0.14, 1.2, 0.42, 0.3]] as const) add(g, cyl(0.02, 0.035, len, 6), glow('#9fd0ff'), x * s, y, z, 0, 0, rz * s);
+  }
+  const moon = add(g, ball(0.14, 14), glow('#f4f8ff'), 0, 1.35, z);
+  add(g, ball(0.28, 14), glow('#9fd0ff', 0.2), 0, 1.35, z);
+  tickAll(g, (t) => (moon.position.y = 1.35 + Math.sin(t * 1.4) * 0.06));
+  return g;
+};
+B.prism_lamp = () => {
+  const g = new THREE.Group();
+  plinth(g, 0.6, '#6a7a9a');
+  const colors = ['#ff7a30', '#ffd860', '#7be09a', '#4aa8ff', '#c890ff'];
+  const turn = new THREE.Group();
+  turn.position.set(0, 1.05, -0.42);
+  g.add(turn);
+  colors.forEach((c, i) => {
+    const a = (i / 5) * Math.PI * 2;
+    add(turn, new THREE.OctahedronGeometry(0.13, 0), glow(c), Math.cos(a) * 0.2, 0, Math.sin(a) * 0.2).scale.y = 2;
+  });
+  add(turn, ball(0.45, 12), glow('#e8d8ff', 0.16), 0, 0, 0);
+  tickAll(g, (t) => {
+    turn.rotation.y = t * 0.9;
+    turn.position.y = 1.05 + Math.sin(t * 1.7) * 0.05;
+  });
+  return g;
+};
+B.gold_slime_statue = () => {
+  const g = new THREE.Group();
+  plinth(g, 0.8, '#8a5a3a');
+  const z = -0.42;
+  add(g, ball(0.34, 16), '#f0b830', 0, 0.68, z).scale.y = 0.8;
+  add(g, ball(0.08, 8), glow('#fff4c0'), -0.12, 0.86, z + 0.16);
+  for (const s of [-1, 1]) add(g, ball(0.04, 8), '#5a3a10', 0.11 * s, 0.7, z + 0.32).scale.y = 1.4;
+  return g;
+};
+
 /** a cooking pot hanging over a small fire */
 B.cookpot = () => {
   const g = new THREE.Group();

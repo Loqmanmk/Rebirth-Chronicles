@@ -52,6 +52,16 @@ export interface WorldLink {
   skip: Set<Phaser.GameObjects.GameObject>;
 }
 
+/** what the hero can do for a picture */
+export const POSES = [
+  { id: 'none', name: 'Normal' },
+  { id: 'wave', name: 'Wave' },
+  { id: 'hero', name: 'Hero' },
+  { id: 'cheer', name: 'Cheer' },
+  { id: 'sit', name: 'Sit' },
+] as const;
+export type Pose = (typeof POSES)[number]['id'];
+
 const VIEW_KEY = 'rc-view';
 
 /** The player's choice: 3D (default) or the classic 2D view. */
@@ -97,6 +107,22 @@ class Engine {
     const c = game.canvas;
     c.style.position = 'relative';
     c.style.zIndex = '1';
+  }
+
+  /** One big picture of a scene (for photo mode). */
+  picture(scene: THREE.Scene, camera: THREE.Camera, w: number, h: number): HTMLCanvasElement {
+    const ratio = this.renderer.getPixelRatio();
+    this.renderer.setPixelRatio(1);
+    this.renderer.setSize(w, h, false);
+    this.renderer.render(scene, camera);
+    // copy it at once: the graphics card forgets the picture after this turn
+    const copy = document.createElement('canvas');
+    copy.width = w;
+    copy.height = h;
+    copy.getContext('2d')!.drawImage(this.canvas, 0, 0);
+    this.renderer.setPixelRatio(ratio);
+    this.rect = ''; // back to the screen size at the next frame
+    return copy;
   }
 
   /** Keep the 3D canvas exactly under the 2D one. Returns its size. */
@@ -303,6 +329,8 @@ export class World3D {
   private readonly lean = 0.86 * 0.55;
   private rayHelper = new THREE.Vector3();
   private disposed = false;
+  /** photo mode: a free camera around the hero, and a pose (null = normal play) */
+  photo: { yaw: number; pitch: number; dist: number; pose: Pose } | null = null;
   private enemySet = new Set<Phaser.GameObjects.GameObject>();
   private magicLights: THREE.PointLight[] = [];
   private orbsThisFrame: OrbMirror[] = [];
@@ -499,6 +527,15 @@ export class World3D {
     this.models.set(obj, { obj: model, key, frame });
   }
 
+  get canvas(): HTMLCanvasElement {
+    return engine!.canvas;
+  }
+
+  /** the picture of this moment, as big as you like */
+  capture(w: number, h: number): HTMLCanvasElement {
+    return engine!.picture(this.scene, this.camera, w, h);
+  }
+
   // ---------------------------------------------------------------- every frame
 
   sync(delta: number): void {
@@ -534,8 +571,11 @@ export class World3D {
       sx = (Math.random() - 0.5) * k;
       sz = (Math.random() - 0.5) * k;
     }
-    this.camera.position.set(this.cam.x + sx, Math.sin(this.pitch) * this.dist, this.cam.z + Math.cos(this.pitch) * this.dist + sz);
-    this.camera.lookAt(this.cam.x + sx, 0.6, this.cam.z + sz);
+    const { yaw, pitch, dist } = this.photo ?? { yaw: 0, pitch: this.pitch, dist: this.dist };
+    const flat = Math.cos(pitch) * dist;
+    const eye = this.photo ? 0.85 : 0; // the free camera looks at the hero, not at the ground
+    this.camera.position.set(this.cam.x + Math.sin(yaw) * flat + sx, Math.sin(pitch) * dist + eye, this.cam.z + Math.cos(yaw) * flat + sz);
+    this.camera.lookAt(this.cam.x + sx, 0.6 + eye * 0.35, this.cam.z + sz);
     this.camera.updateMatrixWorld();
     this.sun.position.set(this.cam.x - 9, 24, this.cam.z + 8);
     this.sun.target.position.set(this.cam.x, 0, this.cam.z);
@@ -545,8 +585,8 @@ export class World3D {
     // in dark places the fog starts just past the hero, whatever the camera distance
     const fog = this.scene.fog as THREE.Fog;
     if (this.link.map.dark) {
-      fog.near = this.dist - 3;
-      fog.far = this.dist + 12;
+      fog.near = dist - 3;
+      fog.far = dist + 12;
     }
 
     // --- fade to black and flashes of the 2D camera
@@ -641,6 +681,9 @@ export class World3D {
 
   /** Draws one 2D thing in 3D, as what it is: a character, a monster, magic, a picture... */
   private mirrorOne(obj: Phaser.GameObjects.GameObject, dt: number, npcSprites: Set<Phaser.GameObjects.GameObject>): void {
+    // no labels, health bars or arrows in a picture
+    if (this.photo && (obj instanceof Phaser.GameObjects.Text || obj instanceof Phaser.GameObjects.Shape)) return;
+    if (this.photo && obj instanceof Phaser.GameObjects.Image && obj.texture.key.startsWith('obj_')) return;
     if (obj instanceof Phaser.GameObjects.Text) this.mirrorText(obj);
     else if (obj instanceof Phaser.GameObjects.Rectangle) this.mirrorRect(obj);
     else if (obj instanceof Phaser.GameObjects.Ellipse) this.mirrorEllipse(obj);
@@ -651,8 +694,8 @@ export class World3D {
       if (CHARACTER_STYLES[key]) this.mirrorCharacter(obj, obj === this.link.player, dt);
       else if (key.startsWith('pet_')) this.mirrorMonster(obj as Enemy, dt, key); // your pet, or one to befriend
       else if (obj.getData('decor')) this.addDecor(obj, key);
-      else if (key === 'wildflower' || key === 'bobber') this.addModel(obj, key); // appears while you play; a model from now on
-      else if (enemy && (enemy.kind === 'slime' || enemy.kind === 'king')) this.mirrorSlime(enemy, dt);
+      else if (key === 'wildflower' || key === 'bobber' || key === 'glitter') this.addModel(obj, key); // appears while you play; a model from now on
+      else if (enemy && (enemy.kind === 'slime' || enemy.kind === 'king' || enemy.kind === 'goldslime')) this.mirrorSlime(enemy, dt);
       else if (enemy && this.mirrorMonster(enemy, dt)) return;
       else if (key === 'orb') this.mirrorOrb(obj);
       else if (key === 'spike') this.mirrorSpike(obj);
@@ -764,7 +807,8 @@ export class World3D {
     // facing: from the 2D frame (down / up / side) and the mirror flag
     const frame = obj.frame.name;
     const target = frame.startsWith('up') ? Math.PI : frame.startsWith('side') ? (obj.flipX ? -Math.PI / 2 : Math.PI / 2) : 0;
-    m.yaw = turnTo(m.yaw, target, Math.min(1, dt * 16));
+    const posing = isPlayer && this.photo && this.photo.pose !== 'none';
+    m.yaw = turnTo(m.yaw, posing ? this.photo!.yaw : target, Math.min(1, dt * 16));
     rig.root.position.set(x, 0, feetZ);
     rig.root.rotation.set(0, m.yaw, 0);
 
@@ -792,6 +836,17 @@ export class World3D {
       }
     }
     animateRig(rig, m.walk, walking ? 1 : 0, this.time.value + x);
+    if (isPlayer) {
+      strikePose(rig, this.photo?.pose ?? 'none', this.time.value);
+      // no violet outline in a picture
+      const outline = this.photo === null;
+      if (rig.root.userData.outline !== outline) {
+        rig.root.userData.outline = outline;
+        rig.root.traverse((o) => {
+          if (o.name === 'silhouette') o.visible = outline;
+        });
+      }
+    }
   }
 
   /** Fishing: the arm holds the rod out, and a thin line goes to the float. */
@@ -840,7 +895,7 @@ export class World3D {
     if (!m) {
       const king = e.kind === 'king';
       const tint = e.tintTopLeft;
-      const color = tint !== 0xffffff ? '#' + tint.toString(16).padStart(6, '0') : king ? '#58b8e8' : '#6ad04a';
+      const color = tint !== 0xffffff ? '#' + tint.toString(16).padStart(6, '0') : king ? '#58b8e8' : e.kind === 'goldslime' ? '#ffc830' : '#6ad04a';
       const { root, blob } = buildSlime(color);
       if (king) {
         const crown = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 0.16, 5, 1, true), new THREE.MeshToonMaterial({ color: 0xffd34a, side: THREE.DoubleSide }));
@@ -1040,9 +1095,10 @@ export class World3D {
     mesh.visible = true;
     mesh.scale.set(w, h, 1);
     // stand up, leaning back a little so the 2D art is not squashed by the camera angle
-    mesh.rotation.set(-this.lean, 0, -obj.rotation);
+    const yaw = this.photo?.yaw ?? 0; // pictures always face the camera
+    mesh.rotation.set(-this.lean, yaw, -obj.rotation, 'YXZ');
     const cy = (0.5 - (actor ? 0 : 1 - obj.originY)) * h;
-    mesh.position.set(obj.x / TILE + (0.5 - obj.originX) * w, lift + cy * Math.cos(this.lean), feet / TILE - cy * Math.sin(this.lean));
+    mesh.position.set(obj.x / TILE + (0.5 - obj.originX) * w, lift + cy * Math.cos(this.lean), feet / TILE - cy * Math.sin(this.lean) * Math.cos(yaw));
   }
 
   /** Effects, projectiles, icons: a picture that always faces the camera. */
@@ -1259,6 +1315,37 @@ function animateRig(rig: CharRig, walk: number, amount: number, t: number): void
   if (rig.tail) rig.tail.rotation.x = 0.2 + Math.sin(walk) * 0.25 * amount + Math.sin(t * 2) * 0.05;
 }
 
+/** Photo mode poses, on top of the standing animation. */
+function strikePose(rig: CharRig, pose: Pose, t: number): void {
+  if (pose === 'none' && !rig.root.userData.posed) return;
+  rig.root.userData.posed = pose !== 'none';
+  const { armL, armR, legL, legR, body } = rig;
+  armL.rotation.z = armR.rotation.z = 0;
+  // free hands, except for the hero pose
+  for (const part of armR.children) if (part instanceof THREE.Group) part.visible = pose === 'none' || pose === 'hero';
+  if (pose === 'none') return;
+  // (armL is on the +x side, armR on the -x side)
+  if (pose === 'wave') {
+    armR.rotation.x = 0;
+    armR.rotation.z = -2.6 + Math.sin(t * 7) * 0.3;
+  } else if (pose === 'hero') {
+    armR.rotation.x = -2.9;
+    armR.rotation.z = -0.15;
+    armL.rotation.z = 0.7;
+    legL.rotation.x = -0.3;
+    legR.rotation.x = 0.2;
+  } else if (pose === 'cheer') {
+    armL.rotation.x = armR.rotation.x = 0;
+    armL.rotation.z = 2.7 + Math.sin(t * 9) * 0.15;
+    armR.rotation.z = -2.7 - Math.sin(t * 9) * 0.15;
+    body.position.y = Math.abs(Math.sin(t * 5)) * 0.25;
+  } else if (pose === 'sit') {
+    legL.rotation.x = legR.rotation.x = -1.45;
+    body.position.y = -0.5;
+    armL.rotation.x = armR.rotation.x = -0.55;
+  }
+}
+
 /** A violet silhouette shows the hero when a house or tree is in front of them. */
 function addSilhouette(rig: CharRig): void {
   const ghost = new THREE.MeshBasicMaterial({ color: 0x8a6ad8, depthFunc: THREE.GreaterDepth, depthWrite: false });
@@ -1270,6 +1357,7 @@ function addSilhouette(rig: CharRig): void {
   });
   for (const m of meshes) {
     const g = new THREE.Mesh(m.geometry, ghost);
+    g.name = 'silhouette';
     g.renderOrder = 1;
     g.userData.noOutline = true;
     m.add(g);

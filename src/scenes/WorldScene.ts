@@ -26,6 +26,8 @@ import { checkProgress, claimLogin, type Reward } from '../systems/achievements'
 import { FRIEND_BY_ID, friendMark, hasMet } from '../story/friends';
 import { FlowerField } from '../world/flowers';
 import { HomeDecor } from '../world/HomeDecor';
+import { BuriedTreasure } from '../world/BuriedTreasure';
+import type { PhotoTarget } from '../ui/PhotoMode';
 import { visitorsToday } from '../world/visitors';
 import { liquidOf, type Liquid } from '../systems/fishing';
 import { mealEnded, type Recipe } from '../systems/cooking';
@@ -117,6 +119,7 @@ export class WorldScene extends Phaser.Scene {
   /** "!" and "?" above people of the side missions */
   private friendMarks: { npc: Npc; label: Phaser.GameObjects.Text }[] = [];
   private flowers!: FlowerField;
+  private treasure!: BuriedTreasure;
   /** your decorations (Homestead only) */
   private decor: HomeDecor | null = null;
   /** the float, the line (2D view) and the "!" while fishing */
@@ -347,6 +350,7 @@ export class WorldScene extends Phaser.Scene {
     for (const hooks of STORY_HOOKS) hooks.create?.(this.api);
     this.refresh();
     this.decor = map.id === 'homestead' ? new HomeDecor(this, map, this.player, this.solids, this.placed) : null;
+    this.treasure = new BuriedTreasure(this, map, this.player, this.solids);
     this.flowers = new FlowerField(this, map, this.solids, this.player);
 
     // --- camera
@@ -800,7 +804,7 @@ export class WorldScene extends Phaser.Scene {
 
     if (enemy.kind !== 'dummy') {
       memory.bump('kills', opts?.source ?? 'sword');
-      this.gooSparks.setParticleTint(enemy.kind === 'slime' || enemy.kind === 'king' ? 0x4fc878 : 0xc8c4d0);
+      this.gooSparks.setParticleTint(enemy.kind === 'goldslime' ? 0xffd860 : enemy.kind === 'slime' || enemy.kind === 'king' ? 0x4fc878 : 0xc8c4d0);
       this.gooSparks.explode(enemy.isBoss ? 40 : 12, enemy.x, enemy.y);
       if (enemy.xp > 0) this.giveXp(enemy.xp, enemy.x, enemy.y);
       this.dropLoot(enemy);
@@ -847,8 +851,10 @@ export class WorldScene extends Phaser.Scene {
       }
     }
 
+    const treasure = this.treasure.update();
     if (!near) {
-      this.checkFishing();
+      if (treasure && !p.busy && !p.dead) this.checkDigging();
+      else this.checkFishing();
       return;
     }
     const canTalk = !p.busy && !p.dead && !this.travelling && this.time.now >= this.nextTalkAt;
@@ -887,6 +893,25 @@ export class WorldScene extends Phaser.Scene {
     this.game.events.emit('dialogue-start', near.spawn.id);
   }
 
+  /** Photo mode asks what to photograph. */
+  photoTarget(): PhotoTarget {
+    return { view: this.world3d, map: this.map };
+  }
+
+  /** Standing on the glitter: E digs. */
+  private checkDigging(): void {
+    const p = this.player;
+    if (this.talkPrompt.text !== 'E dig') this.talkPrompt.setText('E dig');
+    this.talkPrompt.setVisible(true).setPosition(p.x, p.y - p.displayHeight / 2 - 3);
+    const pressed = Phaser.Input.Keyboard.JustDown(this.talkKey) || consume('talk');
+    if (!pressed || this.time.now < this.nextTalkAt) return;
+    this.nextTalkAt = this.time.now + 500;
+    this.treasure.dig();
+    this.nextRewardAt = this.time.now + 4000;
+    this.colorSparks.setParticleTint(0xffd860);
+    this.colorSparks.explode(30, p.x, p.y);
+  }
+
   /** Nobody to talk to: E fishes when you stand in front of water, lava, the void or the sky. */
   private checkFishing(): void {
     const p = this.player;
@@ -909,7 +934,11 @@ export class WorldScene extends Phaser.Scene {
     this.talkPrompt.setVisible(can);
     if (!can) return;
     this.talkPrompt.setPosition(p.x, p.y - p.displayHeight / 2 - 3);
-    if (pressed) this.castLine(liquid, x, y);
+    if (!pressed) return;
+    this.nextTalkAt = this.time.now + 300;
+    // some waters are better left alone
+    if (STORY_HOOKS.some((hooks) => hooks.onFish?.(this.api, liquid))) return;
+    this.castLine(liquid, x, y);
   }
 
   private castLine(liquid: Liquid, x: number, y: number): void {

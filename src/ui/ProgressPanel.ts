@@ -14,6 +14,8 @@ import {
 } from '../systems/achievements';
 import { ITEMS } from '../items/items';
 import { FISH, fishSpecies, type Fish } from '../systems/fishing';
+import { hasRelic, LEGENDS, relicsFound, TREASURES, treasureFound, treasuresFound } from '../systems/secrets';
+import { ALL_MAP_NAMES } from '../world/mapNames';
 import { friendMark, FRIENDS, hasMet, hearts, heartText, type Friend } from '../story/friends';
 
 const FONT = 'Georgia, "Times New Roman", serif';
@@ -144,6 +146,24 @@ export class ProgressPanel {
     add(`Achievements   ${got} / ${ACHIEVEMENTS.length}`, ACHIEVEMENTS.map((a) => this.achievementRow(a, f)));
     add(`Friends   ${met} / ${FRIENDS.length} met    (press T next to them)`, this.metFirst().map((x) => this.friendRow(x)));
     add(`Fish book   ${fishSpecies(memory)} / ${FISH.length}    (press E in front of water)`, FISH.map((x) => this.fishRow(x)));
+    const caught = memory.num('goldSlimes');
+    add(`Rumours   ${relicsFound(memory)} / ${LEGENDS.length} legends`, [
+      ...LEGENDS.map((l) =>
+        hasRelic(memory, l.id)
+          ? { text: `★   ${l.name}  —  ${l.relic}: ${l.text}`, color: '#ffd860' }
+          : { text: `?   "${l.rumour}"`, color: '#c8b0e8' },
+      ),
+      {
+        text: caught ? `★   The Golden Slime  —  caught ${caught} time${caught === 1 ? '' : 's'}` : '?   "A slime made of gold! It hides in another place every day."',
+        color: caught ? '#ffd860' : '#c8b0e8',
+      },
+    ]);
+    add(`Buried treasures   ${treasuresFound(memory)} / ${TREASURES.length}`, TREASURES.map((t) => {
+      if (treasureFound(memory, t)) return { text: `★   ${ALL_MAP_NAMES[t.map]}  —  found`, color: '#ffd860' };
+      return memory.has('visited_' + t.map)
+        ? { text: `?   ${t.riddle}`, color: '#c8c8d4' }
+        : { text: '?   Somewhere you have not been yet', color: '#6d6878' };
+    }));
     return out;
   }
 
