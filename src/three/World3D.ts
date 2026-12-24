@@ -46,6 +46,8 @@ export interface WorldLink {
   enemies: () => Enemy[];
   npcs: () => { spawn: NpcSpawn; sprite: Phaser.GameObjects.Image }[];
   placed: () => { def: MapObject; image: Phaser.GameObjects.Sprite }[];
+  /** something else to look at than the hero (while decorating) */
+  focus: () => { x: number; y: number } | null;
   /** 2D objects never drawn in 3D (ground layer, darkness, shadows...) */
   skip: Set<Phaser.GameObjects.GameObject>;
 }
@@ -304,6 +306,10 @@ export class World3D {
   private enemySet = new Set<Phaser.GameObjects.GameObject>();
   private magicLights: THREE.PointLight[] = [];
   private orbsThisFrame: OrbMirror[] = [];
+  /** where each wild plant is inside the shared meshes, to take single ones away */
+  private nature = new Map<Phaser.GameObjects.GameObject, { key: string; index: number; hidden: boolean }>();
+  private natureMeshes = new Map<string, { mesh: THREE.InstancedMesh; per: number }[]>();
+  private decorLights = 0;
   /** the fishing rod in the hero's hand, and its line to the float */
   private rod: { stick: THREE.Mesh; line: THREE.Line } | null = null;
   /** healing: a column of light and rings rising around the hero */
@@ -369,10 +375,12 @@ export class World3D {
         l.position.set(x, 1.3, z - 0.2);
         this.scene.add(l);
       }
-      if (!NATURE.has(def.key)) {
+      if (!NATURE.has(def.key) || def.showIf || def.hideIf) {
         if (hasModel(def.key)) this.addModel(image, def.key);
         continue;
       }
+      const list = { tree: trees, pine: pines, bush: bushes, rock: rocks }[def.key];
+      if (list) this.nature.set(image, { key: def.key, index: list.length, hidden: false });
       if (def.key === 'tree') {
         trees.push({ x, z: z - 0.3, s: 0.9 + rng() * 0.35, rot: rng() * 6.28 });
       } else if (def.key === 'pine') {
@@ -392,10 +400,18 @@ export class World3D {
     for (const n of link.npcs()) {
       if (n.spawn.static && hasModel(n.spawn.key)) this.addModel(n.sprite, n.spawn.key);
     }
-    if (trees.length) this.scene.add(buildTrees(trees, rng));
-    if (pines.length) this.scene.add(buildPines(pines));
-    if (bushes.length) this.scene.add(buildBushes(bushes, rng));
-    if (rocks.length) this.scene.add(buildRocks(rocks));
+    const shared = (key: string, o: THREE.Object3D) => {
+      this.scene.add(o);
+      const parts = o instanceof THREE.InstancedMesh ? [o] : (o.children as THREE.InstancedMesh[]);
+      this.natureMeshes.set(key, parts.map((m) => ({ mesh: m, per: 0 })));
+    };
+    if (trees.length) shared('tree', buildTrees(trees, rng));
+    if (pines.length) shared('pine', buildPines(pines));
+    if (bushes.length) shared('bush', buildBushes(bushes, rng));
+    if (rocks.length) shared('rock', buildRocks(rocks));
+    // how many pieces of each mesh belong to one plant (1 trunk, 3 leaf clumps...)
+    for (const [key, spots] of [['tree', trees], ['pine', pines], ['bush', bushes], ['rock', rocks]] as const)
+      for (const m of this.natureMeshes.get(key) ?? []) m.per = m.mesh.count / spots.length;
     const fenceMesh = buildFences(fences);
     if (fenceMesh) this.scene.add(fenceMesh);
 
@@ -446,6 +462,32 @@ export class World3D {
     engine.show(true);
   }
 
+  /** a wild tree, bush or rock was cleared: shrink its pieces to nothing in the shared meshes */
+  private takeAway(obj: Phaser.GameObjects.GameObject): void {
+    const n = this.nature.get(obj);
+    if (!n || n.hidden) return;
+    n.hidden = true;
+    const nothing = new THREE.Matrix4().makeScale(0, 0, 0);
+    for (const { mesh, per } of this.natureMeshes.get(n.key) ?? []) {
+      for (let i = 0; i < per; i++) mesh.setMatrixAt(n.index * per + i, nothing);
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  /** something you placed: its model, its light, and the colours of the season */
+  private addDecor(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite, key: string): void {
+    this.addModel(obj, key);
+    const model = this.models.get(obj)?.obj;
+    if (!model) return;
+    if (LIGHT_KEYS[key] !== undefined && this.decorLights < 6) {
+      this.decorLights++;
+      const l = new THREE.PointLight(LIGHT_KEYS[key], 3, 7, 1.5);
+      l.position.set(0, 1.3, -0.2);
+      model.add(l);
+    }
+    if (NATURE.has(key)) this.sky?.refresh();
+  }
+
   private addModel(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite, key: string): void {
     const frame = obj.frame.name;
     const model = buildModel(key, frame);
@@ -474,13 +516,16 @@ export class World3D {
     const p = this.link.player;
     const px = p.x / TILE;
     const pz = (p.y + p.displayHeight / 2 - 2) / TILE;
+    const focus = this.link.focus();
+    const lookX = focus ? focus.x / TILE : px;
+    const lookZ = focus ? focus.y / TILE : pz;
     if (!this.cam.ready) {
       this.cam.x = px;
       this.cam.z = pz;
       this.cam.ready = true;
     }
-    this.cam.x += (px - this.cam.x) * Math.min(1, dt * 7);
-    this.cam.z += (pz - this.cam.z) * Math.min(1, dt * 7);
+    this.cam.x += (lookX - this.cam.x) * Math.min(1, dt * 7);
+    this.cam.z += (lookZ - this.cam.z) * Math.min(1, dt * 7);
     const cam2d = this.link.scene.cameras.main;
     let sx = 0;
     let sz = 0;
@@ -531,6 +576,7 @@ export class World3D {
       const modeled = this.modeled.get(obj);
       if (modeled) {
         modeled.visible = (obj as Phaser.GameObjects.Image).visible;
+        if (!modeled.visible) this.takeAway(obj);
         continue;
       }
       const model = this.models.get(obj);
@@ -573,6 +619,7 @@ export class World3D {
     // remove what disappeared
     for (const [obj, m] of this.models) {
       if (obj.scene) continue; // still in the world
+      if (m.obj.children.some((c) => c instanceof THREE.PointLight)) this.decorLights--;
       this.scene.remove(m.obj);
       this.models.delete(obj);
     }
@@ -603,6 +650,7 @@ export class World3D {
       const enemy = this.enemySet.has(obj) ? (obj as Enemy) : null;
       if (CHARACTER_STYLES[key]) this.mirrorCharacter(obj, obj === this.link.player, dt);
       else if (key.startsWith('pet_')) this.mirrorMonster(obj as Enemy, dt, key); // your pet, or one to befriend
+      else if (obj.getData('decor')) this.addDecor(obj, key);
       else if (key === 'wildflower' || key === 'bobber') this.addModel(obj, key); // appears while you play; a model from now on
       else if (enemy && (enemy.kind === 'slime' || enemy.kind === 'king')) this.mirrorSlime(enemy, dt);
       else if (enemy && this.mirrorMonster(enemy, dt)) return;

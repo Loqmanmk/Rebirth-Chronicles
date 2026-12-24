@@ -1,5 +1,18 @@
 import * as THREE from 'three';
-import { buildHouse, buildSign, buildWell, faceted, mesh, shadeHex, toon } from './models';
+import {
+  buildBushes,
+  buildFences,
+  buildHouse,
+  buildPines,
+  buildRocks,
+  buildSign,
+  buildTrees,
+  buildWell,
+  faceted,
+  mesh,
+  shadeHex,
+  toon,
+} from './models';
 
 /**
  * 3D models for the buildings and objects of every map, built in code.
@@ -665,6 +678,108 @@ B.pumpkin = () => {
 };
 
 // ---------------------------------------------------------------- side missions
+
+// ---------------------------------------------------------------- single plants and fences
+// (maps draw hundreds of them together; these are for the ones that come and go)
+
+const alone = (make: () => THREE.Object3D | null) => () => {
+  const g = new THREE.Group();
+  const o = make();
+  if (o) g.add(o);
+  return g;
+};
+const one = (z: number, s: number) => [{ x: 0, z, s, rot: Math.random() * 6.28 }];
+B.tree = alone(() => buildTrees(one(-0.3, 1), Math.random));
+B.pine = alone(() => buildPines(one(-0.3, 0.95)));
+B.bush = alone(() => buildBushes(one(-0.4, 1), Math.random));
+B.rock = alone(() => buildRocks(one(-0.4, 1)));
+B.fence_h = alone(() => buildFences([{ x: -0.5, z: -0.1, vertical: false }]));
+B.fence_v = alone(() => buildFences([{ x: 0, z: -1, vertical: true }]));
+
+// ---------------------------------------------------------------- decorations of the Homestead
+
+B.deco_path = () => {
+  const g = new THREE.Group();
+  const stones: [number, number, number, number][] = [[-0.24, -0.74, 0.42, 0.4], [0.24, -0.78, 0.4, 0.32], [0.25, -0.42, 0.4, 0.3], [-0.26, -0.28, 0.38, 0.42], [0.2, -0.13, 0.46, 0.2]];
+  stones.forEach(([x, z, w, d], i) => add(g, box(w, 0.07, d), i % 2 ? '#a8a4b4' : '#b8b4c4', x, 0.045 + (i % 3) * 0.006, z, 0, (i % 3) * 0.06 - 0.05));
+  return g;
+};
+B.deco_wood = () => {
+  const g = new THREE.Group();
+  for (let i = 0; i < 4; i++) add(g, box(1, 0.08, 0.235), i % 2 ? '#a87a4a' : '#b88a58', 0, 0.06, -0.875 + i * 0.25);
+  return g;
+};
+B.deco_bench = () => {
+  const g = new THREE.Group();
+  for (const x of [-0.62, 0.62]) {
+    add(g, box(0.09, 0.42, 0.42), '#6b4423', x, 0.21, -0.35);
+    add(g, box(0.09, 0.5, 0.07), '#6b4423', x, 0.62, -0.53, -0.12);
+  }
+  for (const z of [-0.2, -0.34, -0.48]) add(g, box(1.45, 0.05, 0.12), '#b87a44', 0, 0.44, z);
+  for (const y of [0.62, 0.8]) add(g, box(1.45, 0.12, 0.05), '#a06a3a', 0, y, -0.55, -0.12);
+  return g;
+};
+B.deco_table = () => {
+  const g = new THREE.Group();
+  add(g, box(1.4, 0.08, 0.75), '#b87a44', 0, 0.62, -0.5);
+  for (const x of [-0.55, 0.55]) add(g, box(0.1, 0.6, 0.55), '#6b4423', x, 0.3, -0.5);
+  add(g, box(0.55, 0.02, 0.77), '#e8e0d0', 0, 0.67, -0.5);
+  add(g, cyl(0.17, 0.17, 0.12, 12), '#f0b050', 0, 0.74, -0.5);
+  add(g, ball(0.04, 6), '#e0404a', 0, 0.82, -0.5);
+  for (const x of [-0.45, 0.45]) add(g, cyl(0.05, 0.04, 0.12, 8), '#7fb4e0', x, 0.72, -0.4);
+  return g;
+};
+B.pet_house = () => {
+  const g = new THREE.Group();
+  add(g, box(1.1, 0.7, 0.9), '#c89a60', 0, 0.35, -0.55);
+  gableRoof(g, 1.05, 0.85, 0.5, 0.7, -0.55, '#c0523a', 0.14);
+  add(g, cyl(0.24, 0.24, 0.04, 16), '#3a2418', 0, 0.32, -0.09, Math.PI / 2);
+  add(g, box(0.48, 0.32, 0.04), '#3a2418', 0, 0.16, -0.09);
+  add(g, ball(0.06, 8), '#fff4d6', 0, 0.62, -0.07);
+  for (const x of [-0.07, 0, 0.07]) add(g, ball(0.025, 6), '#fff4d6', x, 0.7, -0.07);
+  return g;
+};
+B.snowman = () => {
+  const g = new THREE.Group();
+  const z = -0.35;
+  add(g, ball(0.4, 16), '#eef4ff', 0, 0.34, z);
+  add(g, ball(0.28, 14), '#ffffff', 0, 0.86, z);
+  add(g, new THREE.TorusGeometry(0.21, 0.06, 6, 16), '#e0404a', 0, 0.68, z, Math.PI / 2);
+  add(g, box(0.1, 0.26, 0.05), '#e0404a', 0.14, 0.54, z + 0.32, 0, 0, 0.2);
+  add(g, cone(0.045, 0.24, 6), '#f08a30', 0, 0.86, z + 0.36, Math.PI / 2);
+  for (const x of [-0.09, 0.09]) add(g, ball(0.033, 6), '#1a1420', x, 0.95, z + 0.24);
+  for (const y of [0.3, 0.46]) add(g, ball(0.035, 6), '#1a1420', 0, y, z + 0.385);
+  add(g, cyl(0.3, 0.3, 0.04, 14), '#2a2430', 0, 1.1, z);
+  add(g, cyl(0.19, 0.19, 0.28, 14), '#2a2430', 0, 1.25, z);
+  for (const s of [-1, 1]) add(g, cyl(0.018, 0.025, 0.55, 5), '#6b4423', 0.52 * s, 0.6, z, 0, 0, -1.1 * s);
+  return g;
+};
+B.slime_statue = () => {
+  const g = new THREE.Group();
+  const z = -0.45;
+  add(g, box(1.0, 0.4, 0.8), '#8a8698', 0, 0.2, z);
+  add(g, box(1.12, 0.1, 0.92), '#a8a4b4', 0, 0.45, z);
+  add(g, ball(0.46, 16), '#9a96a8', 0, 0.84, z).scale.set(1, 0.8, 1);
+  for (const x of [-0.15, 0.15]) add(g, ball(0.06, 8), '#4a4658', x, 0.9, z + 0.42).scale.set(0.8, 1.4, 0.5);
+  add(g, cyl(0.24, 0.2, 0.14, 6), '#e8c84a', 0, 1.24, z);
+  for (let i = 0; i < 6; i++) add(g, cone(0.05, 0.14, 4), '#e8c84a', Math.cos((i / 6) * 6.28) * 0.2, 1.37, z + Math.sin((i / 6) * 6.28) * 0.2);
+  return g;
+};
+B.dragon_skull = () => {
+  const g = new THREE.Group();
+  const bone = '#e8e0c8';
+  const z = -0.5;
+  add(g, ball(0.42, 12), bone, -0.25, 0.42, z).scale.set(1.1, 0.85, 1);
+  add(g, box(0.85, 0.26, 0.42), bone, 0.45, 0.4, z);
+  add(g, box(0.75, 0.12, 0.36), '#d0c8b0', 0.42, 0.13, z, 0, 0, -0.08);
+  for (const s of [-1, 1]) {
+    add(g, ball(0.12, 10), '#2a1c14', -0.05, 0.52, z + 0.33 * s);
+    add(g, ball(0.045, 6), glow('#ff7a30'), 0.0, 0.52, z + 0.42 * s);
+    add(g, cone(0.09, 0.6, 6), '#b8a888', -0.62, 0.8, z + 0.24 * s, 0.25 * s, 0, 0.8);
+    for (let i = 0; i < 5; i++) add(g, cone(0.035, 0.13, 4), '#ffffff', 0.12 + i * 0.17, 0.23, z + 0.17 * s, Math.PI);
+  }
+  return g;
+};
 
 /** a cooking pot hanging over a small fire */
 B.cookpot = () => {

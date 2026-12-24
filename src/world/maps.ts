@@ -13,6 +13,7 @@ import { buildUndercroft } from './undercroftMap';
 import { buildVillage } from './villageMap';
 import { addFestival } from './festivals';
 import { addSideObjects } from './sideObjects';
+import { addVisitors } from './visitors';
 
 const BUILDERS: Record<MapId, () => WorldMap> = {
   village: buildVillage,
@@ -38,6 +39,7 @@ export function buildMap(id: MapId): WorldMap {
   }
   addFestival(map);
   addSideObjects(map);
+  addVisitors(map);
   return map;
 }
 

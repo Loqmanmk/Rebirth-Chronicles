@@ -10,6 +10,7 @@ import { createUxTextures } from '../art/uxArt';
 import { createFestivalTextures } from '../art/festivalArt';
 import { createFriendTextures } from '../art/friendArt';
 import { createPetTextures } from '../art/petArt';
+import { createDecorTextures } from '../art/decorArt';
 import { DEFAULT_LOOK, ensurePlayerLook } from '../art/playerLook';
 import { createAllTextures } from '../art/textures';
 
@@ -32,6 +33,7 @@ export class BootScene extends Phaser.Scene {
     createFestivalTextures(this);
     createFriendTextures(this);
     createPetTextures(this);
+    createDecorTextures(this);
     ensurePlayerLook(this, DEFAULT_LOOK);
     this.scene.start('Title');
   }

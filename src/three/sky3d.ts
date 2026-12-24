@@ -168,6 +168,11 @@ export class Sky3D {
     mesh.instanceMatrix.needsUpdate = true;
   }
 
+  /** new plants appeared: give them the colours of the season too */
+  refresh(): void {
+    this.season = null;
+  }
+
   private applySeason(season: Season): void {
     if (this.ground) {
       this.ground.uSnow.value = season === 'Winter' ? 1 : 0;

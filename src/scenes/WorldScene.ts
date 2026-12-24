@@ -25,6 +25,8 @@ import { advanceClock, clockNow, currentEvent, hasSky } from '../systems/clock';
 import { checkProgress, claimLogin, type Reward } from '../systems/achievements';
 import { FRIEND_BY_ID, friendMark, hasMet } from '../story/friends';
 import { FlowerField } from '../world/flowers';
+import { HomeDecor } from '../world/HomeDecor';
+import { visitorsToday } from '../world/visitors';
 import { liquidOf, type Liquid } from '../systems/fishing';
 import { mealEnded, type Recipe } from '../systems/cooking';
 import type { MapView } from '../ui/WorldMapPanel';
@@ -115,6 +117,8 @@ export class WorldScene extends Phaser.Scene {
   /** "!" and "?" above people of the side missions */
   private friendMarks: { npc: Npc; label: Phaser.GameObjects.Text }[] = [];
   private flowers!: FlowerField;
+  /** your decorations (Homestead only) */
+  private decor: HomeDecor | null = null;
   /** the float, the line (2D view) and the "!" while fishing */
   private fishingParts: Phaser.GameObjects.GameObject[] = [];
   private nextTalkAt = 0;
@@ -342,6 +346,7 @@ export class WorldScene extends Phaser.Scene {
     this.api = this.makeApi();
     for (const hooks of STORY_HOOKS) hooks.create?.(this.api);
     this.refresh();
+    this.decor = map.id === 'homestead' ? new HomeDecor(this, map, this.player, this.solids, this.placed) : null;
     this.flowers = new FlowerField(this, map, this.solids, this.player);
 
     // --- camera
@@ -363,6 +368,7 @@ export class WorldScene extends Phaser.Scene {
         enemies: () => this.enemies,
         npcs: () => this.npcs,
         placed: () => this.placed,
+        focus: () => this.decor?.focus ?? null,
         skip,
       });
       cam.setAlpha(0); // the 2D world is not drawn (but its fades and shakes still run)
@@ -380,6 +386,7 @@ export class WorldScene extends Phaser.Scene {
     this.nextMusicCheck = 0;
     this.registry.set('hasSky', hasSky(this.mapId));
     this.rewards = [];
+    if (this.decor) this.welcomeVisitors();
     this.nextProgressCheck = this.time.now + 1500;
     this.nextRewardAt = this.time.now + 2500;
     if (data.map && !data.load) memory.set('travels', memory.num('travels') + 1);
@@ -561,6 +568,15 @@ export class WorldScene extends Phaser.Scene {
       this.game.events.emit('toast', `You crafted the ${GEAR_BY_ID[id]?.name ?? 'item'} and put it on!`);
       this.saveGame();
     };
+    const onDecor = {
+      choose: (id: string) => this.decor?.choose(id),
+      move: (dx: number, dy: number) => this.decor?.move(dx, dy),
+      put: () => this.decor?.put(),
+      pick: () => this.decor?.pick(),
+      rest: () => this.decor?.rest(),
+      leave: () => this.decor?.leave(),
+    };
+    for (const [name, fn] of Object.entries(onDecor)) ev.on('decor-' + name, fn);
     const onBite = () => this.fishBites();
     const onFishingEnd = () => {
       this.reelIn();
@@ -607,6 +623,7 @@ export class WorldScene extends Phaser.Scene {
     ev.on('view-changed', onView);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       ev.off('view-changed', onView);
+      for (const [name, fn] of Object.entries(onDecor)) ev.off('decor-' + name, fn);
       ev.off('fishing-bite', onBite);
       ev.off('fishing-end', onFishingEnd);
       ev.off('meal-cooked', onCook);
@@ -689,7 +706,7 @@ export class WorldScene extends Phaser.Scene {
       (npc.zone.body as Phaser.Physics.Arcade.StaticBody).enable = visible;
     }
     for (const p of this.placed) {
-      const visible = present(p.def);
+      const visible = present(p.def) && !this.decor?.isCleared(p.image);
       p.image.setVisible(visible);
       if (p.zone) (p.zone.body as Phaser.Physics.Arcade.StaticBody).enable = visible;
     }
@@ -1080,6 +1097,19 @@ You need to be level ${exit.minLevel}.`;
   private ringAt(x: number, y: number, color: number, size: number): void {
     const r = this.add.image(x, y, 'ring').setTint(color).setDepth(FX_DEPTH).setScale(0.1).setAlpha(0.9);
     this.tweens.add({ targets: r, scale: size / 64, alpha: 0, duration: 320, ease: 'Quad.easeOut', onComplete: () => r.destroy() });
+  }
+
+  /** Friends who visit a cosy Homestead bring a small present, once a day. */
+  private welcomeVisitors(): void {
+    const here = visitorsToday().filter((id) => this.npcs.some((n) => n.spawn.id === id));
+    const day = clockNow(memory, this.mapId).day;
+    if (here.length === 0 || memory.num('visitDay') === day) return;
+    memory.set('visitDay', day);
+    memory.addItem('flower', here.length);
+    memory.addItem('cake');
+    const names = here.map((id) => FRIEND_BY_ID[id]!.name);
+    const who = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
+    this.rewards.push({ text: `${who} came to visit you!\nThey brought a Honey Cake and flowers.`, gold: 0, xp: 0 });
   }
 
   /** Achievements, daily quests, weather seen... checked every second; rewards shown one by one. */

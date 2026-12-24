@@ -14,6 +14,7 @@ const CONTROLS = [
   ['Talk / confirm / fish / cook', 'E'],
   ['Friends: gifts, side missions', 'T'],
   ['Your pet', 'P'],
+  ['Decorate your Homestead', 'B'],
   ['Guild technique', 'G'],
   ['Bag', 'I'],
   ['Achievements and daily quests', 'H'],
@@ -76,7 +77,7 @@ export class PauseMenu {
 
     // the controls page
     const cW = 460;
-    const cH = 482;
+    const cH = 506;
     const cBg = scene.add
       .rectangle((width - cW) / 2, (height - cH) / 2, cW, cH, 0x1a1420, 0.98)
       .setOrigin(0)

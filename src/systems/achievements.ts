@@ -1,6 +1,7 @@
 import type { Memory } from '../story/memory';
 import { dishesCooked, RECIPES } from './cooking';
 import { FISH, fishSpecies } from './fishing';
+import { cosyLevel, MAX_COSY, placedDecor } from './decor';
 import { bestPetLevel, MAX_PET_LEVEL, ownedPets, PET_IDS } from '../story/pets';
 import { countFriends, MAX_HEARTS, missionsHelped, SIDE_MISSIONS } from '../story/friends';
 
@@ -83,6 +84,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'fish', name: 'First Catch', desc: 'Catch a fish', value: fishSpecies, goal: 1, gold: 30 },
   { id: 'fishbook', name: 'Master Angler', desc: 'Catch every kind of fish', value: fishSpecies, goal: FISH.length, gold: 300 },
   { id: 'chef', name: 'Little Chef', desc: 'Cook every recipe', value: dishesCooked, goal: RECIPES.length, gold: 150 },
+  { id: 'decor', name: 'Interior Designer', desc: 'Place 10 decorations at your Homestead', value: (m) => placedDecor(m).length, goal: 10, gold: 60 },
+  { id: 'cosy', name: 'Home Sweet Home', desc: 'Make your Homestead as cosy as can be', value: cosyLevel, goal: MAX_COSY, gold: 250 },
   { id: 'daily', name: 'Daily Hero', desc: 'Complete 10 daily quests', value: (m) => m.num('dailyDone'), goal: 10, gold: 120 },
   { id: 'loyal', name: 'Loyal Friend', desc: 'Play 7 days in a row', value: (m) => m.num('loginStreak'), goal: 7, gold: 150 },
 ];
