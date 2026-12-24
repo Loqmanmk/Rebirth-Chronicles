@@ -35,6 +35,7 @@ Without it the game works as guest only.
 - Stats panel: C
 - Achievements, daily quests and friends: H
 - Friends (gifts, side missions), next to someone you have met: T
+- Fish (facing water, lava, the void or the sky) and cook (at a pot): E
 - Your pet (look after it, change companion, new name): P
 - Music on/off: M, sound effects on/off: N
 - World map: Tab
@@ -74,10 +75,10 @@ point of the story (with the right level, spells, guild and items). It is not in
 ### More to make the world alive (and to play with friends)
 
 - [x] Step 14 — Day and night, 4 seasons, weather (rain, storms, snow, fog), Winter Festival and Harvest Night (real calendar)
-- [x] Step 15 — 40 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
+- [x] Step 15 — 43 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
 - [x] Step 16 — Friendships with 17 people (T): chat, one gift a day, hearts and secrets; 8 side missions; wildflowers to pick
 - [x] Step 17 — Four pets to befriend (P): fox pup, baby slime, library owl, baby drake. They follow you, fight, grow, and each has a talent
-- [ ] Step 18 — Fishing and cooking
+- [x] Step 18 — Fishing (12 fish in water, lava, the void and the sky) and cooking (6 recipes, meals that make you stronger for a while)
 - [ ] Step 19 — Decorate your Homestead
 - [ ] Step 20 — Hidden bosses and treasures, photo mode
 - [ ] Step 21 — Rebirth: finish the game, be born again with one power kept (new game+)
@@ -114,6 +115,9 @@ src/
   three/sky3d.ts       sky, sun and moon, rain and snow, seasons in 3D
   world/festivals.ts   festival decorations
   story/friends.ts     friendships, gifts and side missions
+  systems/fishing.ts   which fish lives where and when
+  minigames/Fishing.ts the fishing mini-game
+  systems/cooking.ts   recipes and meal effects (ui/CookPanel.ts is the pot)
   story/pets.ts        the four pets: befriending, levels, the pet menu
   entities/Pet.ts      your pet in the world: following and fighting
   world/flowers.ts     wildflowers to pick, new ones each game day

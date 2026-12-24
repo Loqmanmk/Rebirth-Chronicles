@@ -42,7 +42,7 @@ import { Tile } from '../art/textures';
 export interface WorldLink {
   scene: Phaser.Scene;
   map: WorldMap;
-  player: Phaser.Physics.Arcade.Sprite & { dead: boolean; attackId: number; level: number; hp: number };
+  player: Phaser.Physics.Arcade.Sprite & { dead: boolean; attackId: number; level: number; hp: number; fishing: { x: number; y: number } | null };
   enemies: () => Enemy[];
   npcs: () => { spawn: NpcSpawn; sprite: Phaser.GameObjects.Image }[];
   placed: () => { def: MapObject; image: Phaser.GameObjects.Sprite }[];
@@ -304,6 +304,8 @@ export class World3D {
   private enemySet = new Set<Phaser.GameObjects.GameObject>();
   private magicLights: THREE.PointLight[] = [];
   private orbsThisFrame: OrbMirror[] = [];
+  /** the fishing rod in the hero's hand, and its line to the float */
+  private rod: { stick: THREE.Mesh; line: THREE.Line } | null = null;
   /** healing: a column of light and rings rising around the hero */
   private heal = { group: new THREE.Group(), column: null as THREE.Mesh | null, rings: [] as THREE.Mesh[], t: 0, lastHp: -1 };
 
@@ -601,7 +603,7 @@ export class World3D {
       const enemy = this.enemySet.has(obj) ? (obj as Enemy) : null;
       if (CHARACTER_STYLES[key]) this.mirrorCharacter(obj, obj === this.link.player, dt);
       else if (key.startsWith('pet_')) this.mirrorMonster(obj as Enemy, dt, key); // your pet, or one to befriend
-      else if (key === 'wildflower') this.addModel(obj, key); // grows while you are on the map; a model from now on
+      else if (key === 'wildflower' || key === 'bobber') this.addModel(obj, key); // appears while you play; a model from now on
       else if (enemy && (enemy.kind === 'slime' || enemy.kind === 'king')) this.mirrorSlime(enemy, dt);
       else if (enemy && this.mirrorMonster(enemy, dt)) return;
       else if (key === 'orb') this.mirrorOrb(obj);
@@ -735,12 +737,50 @@ export class World3D {
         rig.armR.rotation.x = -1.5;
         rig.body.rotation.y = 1.0 - ease * 2.0;
       }
+      this.drawRod(rig, p.fishing);
       if (p.dead) {
         rig.root.rotation.x = -Math.PI / 2;
         rig.root.position.y = 0.25;
       }
     }
     animateRig(rig, m.walk, walking ? 1 : 0, this.time.value + x);
+  }
+
+  /** Fishing: the arm holds the rod out, and a thin line goes to the float. */
+  private drawRod(rig: CharRig, spot: { x: number; y: number } | null): void {
+    // the sword is put away while fishing
+    for (const part of rig.armR.children) if (part instanceof THREE.Group) part.visible = !spot;
+    if (!spot) {
+      if (this.rod) {
+        this.scene.remove(this.rod.stick, this.rod.line);
+        this.rod.line.geometry.dispose();
+        this.rod = null;
+      }
+      return;
+    }
+    if (!this.rod) {
+      const stick = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.03, 1.5, 6), new THREE.MeshToonMaterial({ color: '#8a5a3a' }));
+      stick.castShadow = true;
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: 0xffffff }));
+      line.frustumCulled = false;
+      this.scene.add(stick, line);
+      this.rod = { stick, line };
+    }
+    rig.armR.userData.busy = true;
+    rig.armR.rotation.x = -1.1;
+    const size = rig.root.scale.y;
+    const hero = rig.root.position;
+    const float = new THREE.Vector3(spot.x / TILE, 0.15, spot.y / TILE);
+    const out = float.clone().sub(hero).setY(0).normalize();
+    const side = new THREE.Vector3(-out.z, 0, out.x).multiplyScalar(0.22 * size);
+    const hand = hero.clone().add(side).addScaledVector(out, 0.35 * size).setY(0.85 * size);
+    const tip = hand.clone().addScaledVector(out, 0.75).setY(0.85 * size + 1.1);
+    this.rod.stick.position.copy(hand).add(tip).multiplyScalar(0.5);
+    this.rod.stick.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tip.clone().sub(hand).normalize());
+    const pos = this.rod.line.geometry.getAttribute('position') as THREE.BufferAttribute;
+    pos.setXYZ(0, tip.x, tip.y, tip.z);
+    pos.setXYZ(1, float.x, float.y, float.z);
+    pos.needsUpdate = true;
   }
 
   // ---------------------------------------------------------------- slimes

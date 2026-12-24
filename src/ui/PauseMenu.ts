@@ -11,7 +11,7 @@ const CONTROLS = [
   ['Sword', 'Space or J'],
   ['Cast spell', 'K or F'],
   ['Choose spell', '1-5, or R for the next'],
-  ['Talk / confirm', 'E'],
+  ['Talk / confirm / fish / cook', 'E'],
   ['Friends: gifts, side missions', 'T'],
   ['Your pet', 'P'],
   ['Guild technique', 'G'],

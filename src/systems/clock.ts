@@ -56,7 +56,7 @@ export function advanceClock(m: Memory, ms: number): void {
   m.set('clockMs', clockMs(m) + ms);
 }
 
-function clockMs(m: Memory): number {
+export function clockMs(m: Memory): number {
   const v = m.get('clockMs');
   return typeof v === 'number' ? v : (START_HOUR / 24) * DAY_MS;
 }

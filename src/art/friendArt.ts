@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { disc, rect } from './textures';
 
-/** Art of the friendship step: Biscuit the cat, Tael's flute, and the wildflowers to pick. */
+/** Biscuit the cat, Tael's flute, the wildflowers to pick, cooking pots and the fishing float. */
 export function createFriendTextures(scene: Phaser.Scene): void {
   // Biscuit: round, orange, very sure of herself
   const cat = scene.textures.createCanvas('lost_cat', 18, 14)!;
@@ -30,6 +30,30 @@ export function createFriendTextures(scene: Phaser.Scene): void {
   for (const x of [5, 8, 11]) rect(f, x, 4, 1, 1, '#4a2f18');
   rect(f, 2, 3, 1, 3, '#4fa860');
   flute.refresh();
+
+  // a cooking pot over a small fire
+  const pot = scene.textures.createCanvas('cookpot', 22, 22)!;
+  const p = pot.getContext();
+  disc(p, 11, 20, 10, 2, 'rgba(0,0,0,0.3)');
+  rect(p, 3, 2, 1, 18, '#6b4423');
+  rect(p, 18, 2, 1, 18, '#6b4423');
+  rect(p, 2, 3, 18, 1, '#6b4423');
+  rect(p, 11, 4, 1, 4, '#8d8d99');
+  disc(p, 11, 12, 6, 5, '#3a3a48');
+  rect(p, 5, 8, 13, 2, '#5a5a68');
+  rect(p, 7, 9, 9, 1, '#e8a050');
+  rect(p, 8, 17, 2, 3, '#ff7a30');
+  rect(p, 11, 16, 2, 4, '#ffd860');
+  rect(p, 14, 17, 1, 3, '#ff7a30');
+  rect(p, 6, 19, 11, 1, '#4a2f18');
+  pot.refresh();
+
+  const bob = scene.textures.createCanvas('bobber', 8, 8)!;
+  const b = bob.getContext();
+  disc(b, 4, 4, 3, 3, '#ffffff');
+  rect(b, 1, 1, 6, 3, '#e0404a');
+  rect(b, 3, 0, 2, 1, '#1a1420');
+  bob.refresh();
 
   const flower = scene.textures.createCanvas('wildflower', 10, 13)!;
   const w = flower.getContext();

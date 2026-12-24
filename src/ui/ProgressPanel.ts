@@ -13,6 +13,7 @@ import {
   type Facts,
 } from '../systems/achievements';
 import { ITEMS } from '../items/items';
+import { FISH, fishSpecies, type Fish } from '../systems/fishing';
 import { friendMark, FRIENDS, hasMet, hearts, heartText, type Friend } from '../story/friends';
 
 const FONT = 'Georgia, "Times New Roman", serif';
@@ -142,7 +143,14 @@ export class ProgressPanel {
     };
     add(`Achievements   ${got} / ${ACHIEVEMENTS.length}`, ACHIEVEMENTS.map((a) => this.achievementRow(a, f)));
     add(`Friends   ${met} / ${FRIENDS.length} met    (press T next to them)`, this.metFirst().map((x) => this.friendRow(x)));
+    add(`Fish book   ${fishSpecies(memory)} / ${FISH.length}    (press E in front of water)`, FISH.map((x) => this.fishRow(x)));
     return out;
+  }
+
+  private fishRow(x: Fish): Row {
+    if (!memory.has('caught_' + x.id)) return { text: `?   Something ${x.clue}`, color: '#6d6878' };
+    const n = memory.itemCount('fish_' + x.id);
+    return { text: `${x.rank === 2 ? '★' : '•'}   ${x.name}   best ${memory.num('fishBest_' + x.id)} cm${n ? `   (${n} in the bag)` : ''}`, color: '#8ad0ff' };
   }
 
   /** people you know, best friends first; then the ones still to meet */

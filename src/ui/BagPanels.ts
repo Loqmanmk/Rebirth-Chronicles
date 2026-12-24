@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { GEAR, ITEMS, ITEM_ORDER, costText, equipped, type Gear, type Slot } from '../items/items';
 import { memory } from '../story/memory';
+import { currentMeal } from '../systems/cooking';
+import { fishCount } from '../systems/fishing';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 const SLOT_NAMES: Record<Slot, string> = { weapon: 'Weapon', armor: 'Armour', charm: 'Charm' };
@@ -44,7 +46,7 @@ export class InventoryPanel {
       fontFamily: FONT,
       fontSize: '14px',
       color: '#fff4d6',
-      lineSpacing: 8,
+      lineSpacing: 4,
       wordWrap: { width: 175 },
     });
     parts.push(this.gearText);
@@ -86,13 +88,16 @@ export class InventoryPanel {
       this.rows[i].setAlpha(n > 0 ? 1 : 0.4);
     });
     const worn = equipped(memory);
+    const meal = currentMeal(memory);
     this.gearText.setText(
       (['weapon', 'armor', 'charm'] as Slot[])
         .map((slot) => {
           const g = worn[slot];
           return `${SLOT_NAMES[slot]}: ${g ? `${g.name}\n  (${g.text})` : 'nothing yet'}`;
         })
-        .join('\n'),
+        .join('\n') +
+        `\n\nFish: ${fishCount(memory)}` +
+        (meal ? `\nMeal: ${meal.recipe.name}\n  (${meal.minutes} min left)` : ''),
     );
   }
 }

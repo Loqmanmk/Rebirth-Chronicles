@@ -1,7 +1,7 @@
 import { TILE } from '../art/textures';
 import type { NpcSpawn, WorldMap } from './types';
 
-/** Things of the side missions (story/friends.ts) and animals to befriend (story/pets.ts). */
+/** Things of the side missions (story/friends.ts), animals to befriend (story/pets.ts) and cooking pots. */
 
 interface SideObject {
   map: WorldMap['id'];
@@ -18,6 +18,9 @@ const SIDE_OBJECTS: SideObject[] = [
   { map: 'village', tx: 17, ty: 26, spawn: { id: 'pet_slime', key: 'pet_slime', showIf: 'kingSlimeDefeated', hideIf: 'pet_slime' } },
   { map: 'academy', tx: 44, ty: 18, spawn: { id: 'pet_owl', key: 'pet_owl', showIf: 'enrolled', hideIf: 'pet_owl' } },
   { map: 'drake', tx: 14, ty: 33, spawn: { id: 'pet_drake', key: 'pet_drake', showIf: 'fragment2', hideIf: 'pet_drake' } },
+  ...([['village', 37, 20], ['academy', 20, 29], ['lunaris', 40, 32], ['crossroads', 37, 16], ['eldra', 38, 25], ['drake', 14, 39], ['homestead', 25, 16]] as const).map(
+    ([map, tx, ty]) => ({ map, tx, ty, spawn: { id: 'cookpot', key: 'cookpot' } }),
+  ),
 ];
 
 const NATURE = new Set(['tree', 'pine', 'bush', 'rock', 'mushroom', 'crag', 'boulder']);

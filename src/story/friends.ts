@@ -1,5 +1,6 @@
 import { ITEMS, ITEM_ORDER, type ItemId } from '../items/items';
 import { clockNow } from '../systems/clock';
+import { fishValue, sellFish } from '../systems/fishing';
 import type { MapId } from '../world/types';
 import type { Choice, Conversation, DialogueNode } from './dialogue';
 import type { Memory } from './memory';
@@ -328,6 +329,8 @@ export function friendConversation(id: string, m: Memory): Conversation | null {
   // --- Tobin sells presents
   if (id === 'villager') {
     hub.push({ text: 'What are you selling?', next: 'shop' });
+    const fish = fishValue(m);
+    nodes.soldFish = { text: 'Fresh fish! I will tell everyone I caught them myself.', run: (mem) => sellFish(mem), next: 'shop' };
     nodes.shop = {
       text: (mem) => `Presents! Everyone loves presents. You have ${mem.itemCount('gold')} gold.`,
       choices: [
@@ -336,6 +339,9 @@ export function friendConversation(id: string, m: Memory): Conversation | null {
           next: 'sold_' + item,
           when: (mem: Memory) => mem.itemCount('gold') >= price,
         })),
+        ...(fish.count > 0
+          ? [{ text: `Sell my everyday fish  (${fish.count} fish, +${fish.gold} gold)`, next: 'soldFish', when: (mem: Memory) => fishValue(mem).count > 0 }]
+          : []),
         { text: 'Just looking.' },
       ],
     };

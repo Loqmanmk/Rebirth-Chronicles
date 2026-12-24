@@ -25,6 +25,8 @@ import { advanceClock, clockNow, currentEvent, hasSky } from '../systems/clock';
 import { checkProgress, claimLogin, type Reward } from '../systems/achievements';
 import { FRIEND_BY_ID, friendMark, hasMet } from '../story/friends';
 import { FlowerField } from '../world/flowers';
+import { liquidOf, type Liquid } from '../systems/fishing';
+import { mealEnded, type Recipe } from '../systems/cooking';
 import type { MapView } from '../ui/WorldMapPanel';
 import type { Conditional, MapId, MapObject, NpcSpawn, WorldMap } from '../world/types';
 
@@ -113,6 +115,8 @@ export class WorldScene extends Phaser.Scene {
   /** "!" and "?" above people of the side missions */
   private friendMarks: { npc: Npc; label: Phaser.GameObjects.Text }[] = [];
   private flowers!: FlowerField;
+  /** the float, the line (2D view) and the "!" while fishing */
+  private fishingParts: Phaser.GameObjects.GameObject[] = [];
   private nextTalkAt = 0;
   private arrivedAt = 0;
   private nextLockedMsgAt = 0;
@@ -557,6 +561,27 @@ export class WorldScene extends Phaser.Scene {
       this.game.events.emit('toast', `You crafted the ${GEAR_BY_ID[id]?.name ?? 'item'} and put it on!`);
       this.saveGame();
     };
+    const onBite = () => this.fishBites();
+    const onFishingEnd = () => {
+      this.reelIn();
+      this.nextRewardAt = this.time.now + 3000; // let the player read what they caught first
+    };
+    const onCook = (r: Recipe) => {
+      sound.sfx('craft');
+      if (r.gives) {
+        this.game.events.emit('toast', `${r.name}! They smell wonderful. (+${r.gives.count} in your bag)`);
+      } else {
+        this.player.setBonus(blessings(memory));
+        this.player.heal(99);
+        this.game.events.emit('toast', `You eat the ${r.name}. Delicious!\n${r.text} (for 10 minutes)`);
+      }
+      this.nextRewardAt = this.time.now + 3000;
+      this.levelSparks.explode(14, this.player.x, this.player.y);
+      this.saveGame();
+    };
+    ev.on('fishing-bite', onBite);
+    ev.on('fishing-end', onFishingEnd);
+    ev.on('meal-cooked', onCook);
     const onXp = (amount: number) => this.giveXp(amount, this.player.x, this.player.y - 8);
     const onHeal = () => {
       sound.sfx('heal');
@@ -582,6 +607,9 @@ export class WorldScene extends Phaser.Scene {
     ev.on('view-changed', onView);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       ev.off('view-changed', onView);
+      ev.off('fishing-bite', onBite);
+      ev.off('fishing-end', onFishingEnd);
+      ev.off('meal-cooked', onCook);
       ev.off('dialogue-close', onClose);
       ev.off('story-xp', onXp);
       ev.off('story-heal', onHeal);
@@ -802,18 +830,21 @@ export class WorldScene extends Phaser.Scene {
       }
     }
 
-    const canTalk = near !== null && !p.busy && !p.dead && !this.travelling && this.time.now >= this.nextTalkAt;
+    if (!near) {
+      this.checkFishing();
+      return;
+    }
+    const canTalk = !p.busy && !p.dead && !this.travelling && this.time.now >= this.nextTalkAt;
     // a Talk tap far from anyone is dropped; while busy it is left for the conversation
     const pressed = Phaser.Input.Keyboard.JustDown(this.talkKey) || (canTalk && consume('talk'));
-    if (!near && !p.busy) consume('talk');
     // T: someone you have already talked with
-    const friend = near !== null && FRIEND_BY_ID[near.spawn.id] !== undefined && hasMet(memory, near.spawn.id);
+    const friend = FRIEND_BY_ID[near.spawn.id] !== undefined && hasMet(memory, near.spawn.id);
     const pressedFriend = Phaser.Input.Keyboard.JustDown(this.friendKey) || (canTalk && friend && consume('friend'));
     if (!p.busy && !friend) consume('friend');
-    const promptText = friend ? 'E talk   T friend' : 'E';
+    const promptText = friend ? 'E talk   T friend' : near.spawn.id === 'cookpot' ? 'E cook' : 'E';
     if (canTalk && this.talkPrompt.text !== promptText) this.talkPrompt.setText(promptText);
     this.talkPrompt.setVisible(canTalk);
-    if (!near || !canTalk) return;
+    if (!canTalk) return;
     this.talkPrompt.setPosition(near.spawn.x, near.spawn.y - near.sprite.height - 2);
     if (!pressed && !(friend && pressedFriend)) return;
 
@@ -826,6 +857,10 @@ export class WorldScene extends Phaser.Scene {
     }
 
     p.busy = true;
+    if (near.spawn.id === 'cookpot') {
+      this.game.events.emit('open-cooking');
+      return;
+    }
     if (!pressed) {
       this.game.events.emit('dialogue-start', 'friend:' + near.spawn.id);
       return;
@@ -833,6 +868,67 @@ export class WorldScene extends Phaser.Scene {
     memory.set('talks', memory.num('talks') + 1);
     if (FRIEND_BY_ID[near.spawn.id]) memory.set('met_' + near.spawn.id);
     this.game.events.emit('dialogue-start', near.spawn.id);
+  }
+
+  /** Nobody to talk to: E fishes when you stand in front of water, lava, the void or the sky. */
+  private checkFishing(): void {
+    const p = this.player;
+    const dir = p.facingDir;
+    const x = p.x + dir.x * 26;
+    const y = p.y + 6 + dir.y * 22;
+    const tile = (tx: number, ty: number) => this.map.ground[Math.floor(ty / TILE)]?.[Math.floor(tx / TILE)];
+    const liquid = liquidOf(tile(p.x + dir.x * 15, p.y + 6 + dir.y * 13));
+    const calm = !this.enemies.some((e) => e.active && e.alive && Phaser.Math.Distance.Between(e.x, e.y, p.x, p.y) < 80);
+    const can =
+      liquid !== null && liquidOf(tile(x, y)) === liquid && calm && !p.busy && !p.dead && !this.travelling && this.time.now >= this.nextTalkAt;
+    const pressed = Phaser.Input.Keyboard.JustDown(this.talkKey) || (can && consume('talk'));
+    // taps nobody uses are dropped (while busy they belong to the open window)
+    if (!p.busy) {
+      consume('talk');
+      consume('friend');
+    }
+    Phaser.Input.Keyboard.JustDown(this.friendKey);
+    if (can && this.talkPrompt.text !== 'E fish') this.talkPrompt.setText('E fish');
+    this.talkPrompt.setVisible(can);
+    if (!can) return;
+    this.talkPrompt.setPosition(p.x, p.y - p.displayHeight / 2 - 3);
+    if (pressed) this.castLine(liquid, x, y);
+  }
+
+  private castLine(liquid: Liquid, x: number, y: number): void {
+    const p = this.player;
+    p.busy = true;
+    p.fishing = { x, y };
+    this.talkPrompt.setVisible(false);
+    const float = this.add.image(p.x, p.y, 'bobber').setOrigin(0.5, 1).setDepth(y + 2);
+    this.tweens.add({ targets: float, x, y, duration: 260, ease: 'Quad.easeOut' });
+    this.tweens.add({ targets: float, y: y + 1.5, delay: 300, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    const line = this.add.graphics().setDepth(y + 1);
+    line.lineStyle(0.6, 0xffffff, 0.7).lineBetween(p.x + (x > p.x ? 5 : x < p.x ? -5 : 4), p.y - 4, x, y - 6);
+    this.fishingParts = [float, line];
+    this.game.events.emit('start-fishing', this.mapId, liquid);
+  }
+
+  private fishBites(): void {
+    const spot = this.player.fishing;
+    if (!spot) return;
+    const mark = this.add
+      .text(spot.x, spot.y - 8, '!', { fontFamily: 'Georgia, serif', fontSize: '18px', fontStyle: 'bold', color: '#ffd860', stroke: '#1a1420', strokeThickness: 4 })
+      .setOrigin(0.5, 1)
+      .setResolution(4)
+      .setDepth(LABEL_DEPTH);
+    this.fishingParts.push(mark);
+    this.time.delayedCall(1100, () => mark.destroy());
+    this.ringAt(spot.x, spot.y, 0xffffff, 40);
+  }
+
+  private reelIn(): void {
+    this.player.fishing = null;
+    this.fishingParts.forEach((part) => {
+      this.tweens.killTweensOf(part);
+      part.destroy();
+    });
+    this.fishingParts = [];
   }
 
   /** Walking onto a shrine teaches its spell. */
@@ -999,6 +1095,10 @@ You need to be level ${exit.minLevel}.`;
         if (c.hour < 1 || c.hour >= 23.5) memory.set('saw_midnight');
       }
       this.flowers.newDay(c.day);
+      if (mealEnded(memory)) {
+        p.setBonus(blessings(memory));
+        this.game.events.emit('toast', 'Your meal has worn off.');
+      }
       this.drawFriendMarks();
       this.rewards.push(...checkProgress(memory, { level: p.level, spells: p.known.size, day: c.day }));
     }

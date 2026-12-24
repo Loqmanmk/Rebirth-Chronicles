@@ -666,6 +666,50 @@ B.pumpkin = () => {
 
 // ---------------------------------------------------------------- side missions
 
+/** a cooking pot hanging over a small fire */
+B.cookpot = () => {
+  const g = new THREE.Group();
+  const z = -0.35;
+  for (const x of [-0.6, 0.6]) add(g, cyl(0.04, 0.05, 1.3, 6), '#6b4423', x, 0.65, z);
+  add(g, cyl(0.035, 0.035, 1.35, 6), '#6b4423', 0, 1.25, z, 0, 0, Math.PI / 2);
+  add(g, cyl(0.015, 0.015, 0.35, 4), '#8d8d99', 0, 1.08, z);
+  add(g, new THREE.SphereGeometry(0.36, 14, 10, 0, Math.PI * 2, Math.PI * 0.35, Math.PI * 0.65), toon('#3a3a48', { side: THREE.DoubleSide }), 0, 0.72, z);
+  add(g, new THREE.TorusGeometry(0.32, 0.035, 6, 20), '#5a5a68', 0, 0.88, z, Math.PI / 2);
+  const soup = add(g, new THREE.CircleGeometry(0.31, 18), '#e8a050', 0, 0.84, z, -Math.PI / 2);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    add(g, faceted(new THREE.DodecahedronGeometry(0.1, 0)), '#7a7484', Math.cos(a) * 0.36, 0.06, z + Math.sin(a) * 0.36);
+  }
+  flame(g, 0, 0.05, z, 0.9);
+  const steam = [0, 1, 2].map((i) => add(g, ball(0.08, 7), glow('#ffffff', 0.3), 0, 1, z + i * 0.01));
+  tickAll(g, (t) => {
+    soup.position.y = 0.84 + Math.sin(t * 5) * 0.008;
+    steam.forEach((s, i) => {
+      const k = (t * 0.5 + i / 3) % 1;
+      s.position.set(Math.sin(t * 2 + i * 2) * 0.1, 0.9 + k * 0.9, z);
+      s.scale.setScalar((0.5 + k) * (1 - k * k));
+    });
+  });
+  return g;
+};
+
+/** the float of the fishing rod, with rings on the water */
+B.bobber = () => {
+  const g = new THREE.Group();
+  const f = new THREE.Group();
+  g.add(f);
+  add(f, ball(0.11, 10), '#ffffff', 0, 0.02, 0);
+  add(f, new THREE.SphereGeometry(0.115, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), '#e0404a', 0, 0.03, 0);
+  add(f, cyl(0.012, 0.012, 0.16, 4), '#1a1420', 0, 0.2, 0);
+  const ring = add(g, new THREE.TorusGeometry(0.2, 0.012, 4, 24), glow('#ffffff', 0.5), 0, -0.02, 0, Math.PI / 2);
+  tickAll(g, (t) => {
+    f.position.y = Math.sin(t * 3) * 0.03;
+    f.rotation.z = Math.sin(t * 2) * 0.15;
+    ring.scale.setScalar(0.8 + ((t * 0.7) % 1) * 1.2);
+  });
+  return g;
+};
+
 /** Biscuit, Tobin's cat: round, orange, tail up */
 B.lost_cat = () => {
   const g = new THREE.Group();

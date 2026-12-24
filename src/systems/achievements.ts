@@ -1,4 +1,6 @@
 import type { Memory } from '../story/memory';
+import { dishesCooked, RECIPES } from './cooking';
+import { FISH, fishSpecies } from './fishing';
 import { bestPetLevel, MAX_PET_LEVEL, ownedPets, PET_IDS } from '../story/pets';
 import { countFriends, MAX_HEARTS, missionsHelped, SIDE_MISSIONS } from '../story/friends';
 
@@ -78,6 +80,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'pet', name: 'Never Alone', desc: 'Befriend a pet', value: (m) => ownedPets(m).length, goal: 1, gold: 40 },
   { id: 'pets', name: 'Animal Friend', desc: 'Befriend every pet', value: (m) => ownedPets(m).length, goal: PET_IDS.length, gold: 200 },
   { id: 'petmax', name: 'Fully Grown', desc: 'Raise a pet to level 5', value: bestPetLevel, goal: MAX_PET_LEVEL, gold: 150 },
+  { id: 'fish', name: 'First Catch', desc: 'Catch a fish', value: fishSpecies, goal: 1, gold: 30 },
+  { id: 'fishbook', name: 'Master Angler', desc: 'Catch every kind of fish', value: fishSpecies, goal: FISH.length, gold: 300 },
+  { id: 'chef', name: 'Little Chef', desc: 'Cook every recipe', value: dishesCooked, goal: RECIPES.length, gold: 150 },
   { id: 'daily', name: 'Daily Hero', desc: 'Complete 10 daily quests', value: (m) => m.num('dailyDone'), goal: 10, gold: 120 },
   { id: 'loyal', name: 'Loyal Friend', desc: 'Play 7 days in a row', value: (m) => m.num('loginStreak'), goal: 7, gold: 150 },
 ];

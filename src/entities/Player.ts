@@ -54,6 +54,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   maxHp = this.stats.maxHp;
   hp = this.maxHp;
   dead = false;
+  /** where the fishing float lies, while fishing */
+  fishing: { x: number; y: number } | null = null;
   /** true while talking: no control, cannot be hurt */
   busy = false;
 

@@ -4,6 +4,9 @@ import { use3D } from '../three/World3D';
 import { ProgressPanel } from '../ui/ProgressPanel';
 import { friendConversation, sideObjectives } from '../story/friends';
 import { petMenu } from '../story/pets';
+import { Fishing } from '../minigames/Fishing';
+import { CookPanel } from '../ui/CookPanel';
+import type { Liquid } from '../systems/fishing';
 import { sound } from '../audio/sound';
 import { SPELLS, SPELL_BY_ID, type SpellId } from '../magic/spells';
 import type { Stats } from '../systems/progression';
@@ -60,6 +63,8 @@ export class UIScene extends Phaser.Scene {
   private dialogue!: DialogueBox;
   private bag!: InventoryPanel;
   private workbench!: CraftPanel;
+  private fishing!: Fishing;
+  private cook!: CookPanel;
   private goldLabel!: Phaser.GameObjects.Text;
   /** day, season, time and weather */
   private clockLabel!: Phaser.GameObjects.Text;
@@ -375,9 +380,19 @@ export class UIScene extends Phaser.Scene {
 
     // the bag (I) and the workbench (opened from the homestead)
     this.bag = new InventoryPanel(this);
+    this.fishing = new Fishing(this);
+    const startFishing = (map: MapId, liquid: Liquid) => this.fishing.start(map, liquid);
+    this.game.events.on('start-fishing', startFishing);
+    this.cook = new CookPanel(this, (r) => this.game.events.emit('meal-cooked', r));
+    const openCooking = () => this.cook.show();
+    this.game.events.on('open-cooking', openCooking);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off('start-fishing', startFishing);
+      this.game.events.off('open-cooking', openCooking);
+    });
     this.workbench = new CraftPanel(this, (gear) => this.game.events.emit('gear-crafted', gear.id));
     this.input.keyboard!.on('keydown-I', () => {
-      if (this.dialogue.isOpen || this.workbench.open) return;
+      if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.workbench.open) return;
       this.bag.toggle();
     });
     // waystone travel list
@@ -396,7 +411,7 @@ export class UIScene extends Phaser.Scene {
       return { level: world.player?.level ?? 1, spells: world.player?.known.size ?? 0, day: clock?.day ?? 1 };
     });
     this.input.keyboard!.on('keydown-H', () => {
-      if (this.dialogue.isOpen || this.bag.open || this.workbench.open || this.pause.open || this.travel.open || this.worldMap.open) return;
+      if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.bag.open || this.workbench.open || this.pause.open || this.travel.open || this.worldMap.open) return;
       this.progress.toggle();
     });
     this.input.keyboard!.on('keydown-P', () => this.openPetMenu());
@@ -412,20 +427,24 @@ export class UIScene extends Phaser.Scene {
     // touch screens: joystick and buttons
     this.touchUi = new TouchControls(this, {
       bag: () => {
-        if (!this.dialogue.isOpen && !this.workbench.open) this.bag.toggle();
+        if (!this.dialogue.isOpen && !this.fishing.active && !this.cook.open && !this.workbench.open) this.bag.toggle();
       },
       map: () => this.toggleMap(),
       pet: () => this.openPetMenu(),
       pause: () => {
         if (this.pause.open) this.pause.close();
-        else if (!this.dialogue.isOpen && !this.bag.open && !this.workbench.open) this.pause.show();
+        else if (!this.dialogue.isOpen && !this.fishing.active && !this.cook.open && !this.bag.open && !this.workbench.open) this.pause.show();
       },
     });
 
     // Esc: close what is open, or pause the game
     this.pause = new PauseMenu(this, () => this.returnToTitle());
     this.input.keyboard!.on('keydown-ESC', () => {
-      if (this.workbench.open) return; // the workbench closes itself
+      if (this.workbench.open || this.cook.open) return; // these close themselves
+      if (this.fishing.active) {
+        this.fishing.cancel();
+        return;
+      }
       if (this.progress.open) {
         this.progress.close();
         return;
@@ -446,7 +465,7 @@ export class UIScene extends Phaser.Scene {
         this.pause.back();
         return;
       }
-      if (this.dialogue.isOpen || this.meditation.active) return;
+      if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.meditation.active) return;
       this.pause.show();
     });
     this.game.events.on('open-workbench', this.openWorkbench, this);
@@ -511,7 +530,7 @@ export class UIScene extends Phaser.Scene {
   private openPetMenu(): void {
     const world = this.scene.get('World') as unknown as { player?: { busy: boolean; dead: boolean } };
     if (!this.scene.isActive('World') || !world.player || world.player.busy || world.player.dead) return;
-    if (this.dialogue.isOpen || this.progress.open || this.bag.open || this.workbench.open || this.pause.open || this.travel.open || this.worldMap.open) return;
+    if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.progress.open || this.bag.open || this.workbench.open || this.pause.open || this.travel.open || this.worldMap.open) return;
     if (!petMenu(memory)) {
       this.game.events.emit('toast', 'You have no pet yet.\nThey say a fox pup lives beside the north road of Willowbrook.');
       return;
@@ -572,6 +591,7 @@ export class UIScene extends Phaser.Scene {
     this.updateClock();
     this.dialogue.update(delta);
     this.meditation.update(delta);
+    this.fishing.update(delta);
 
     const chapter = currentChapter(memory, {
       level: this.registry.get('level') ?? 1,
@@ -649,7 +669,7 @@ export class UIScene extends Phaser.Scene {
 
 /** Open or close the world map (not over another window). */
   private toggleMap(): void {
-    if (this.dialogue.isOpen || this.workbench.open || this.bag.open || this.travel.open || this.pause.open) return;
+    if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.workbench.open || this.bag.open || this.travel.open || this.pause.open) return;
     const world = this.scene.get('World') as WorldScene;
     if (!world.sys.isActive()) return;
     this.worldMap.toggle(world.mapView());
