@@ -39,6 +39,7 @@ export class TouchControls {
       { label: 'Spell', x: width - 176, y: height - 112, r: 32, color: 0x4aa8ff, press: 'cast' },
       { label: 'Talk', x: width - 86, y: height - 240, r: 30, color: 0xffd860, press: 'talk' },
       { label: 'Guild', x: width - 170, y: height - 200, r: 26, color: 0xc890ff, press: 'technique' },
+      { label: 'Friend', x: width - 152, y: height - 264, r: 26, color: 0xff8ab0, press: 'friend' },
       { label: '⟳', x: width - 250, y: height - 76, r: 22, color: 0x8d8d99, press: 'spell' },
       { label: 'Bag', x: width - 36, y: 190, r: 22, color: 0x8d8d99, press: actions.bag },
       { label: 'Map', x: width - 36, y: 242, r: 22, color: 0x8d8d99, press: actions.map },

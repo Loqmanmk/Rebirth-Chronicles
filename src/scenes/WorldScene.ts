@@ -23,6 +23,8 @@ import { ObjectiveMarker } from '../ui/ObjectiveMarker';
 import { World3D, use3D } from '../three/World3D';
 import { advanceClock, clockNow, currentEvent, hasSky } from '../systems/clock';
 import { checkProgress, claimLogin, type Reward } from '../systems/achievements';
+import { FRIEND_BY_ID, friendMark, hasMet } from '../story/friends';
+import { FlowerField } from '../world/flowers';
 import type { MapView } from '../ui/WorldMapPanel';
 import type { Conditional, MapId, MapObject, NpcSpawn, WorldMap } from '../world/types';
 
@@ -106,6 +108,11 @@ export class WorldScene extends Phaser.Scene {
 
   private talkPrompt!: Phaser.GameObjects.Text;
   private talkKey!: Phaser.Input.Keyboard.Key;
+  /** T: gifts and side missions, next to someone you have met */
+  private friendKey!: Phaser.Input.Keyboard.Key;
+  /** "!" and "?" above people of the side missions */
+  private friendMarks: { npc: Npc; label: Phaser.GameObjects.Text }[] = [];
+  private flowers!: FlowerField;
   private nextTalkAt = 0;
   private arrivedAt = 0;
   private nextLockedMsgAt = 0;
@@ -206,6 +213,25 @@ export class WorldScene extends Phaser.Scene {
       .setDepth(LABEL_DEPTH)
       .setVisible(false);
     this.talkKey = this.input.keyboard!.addKey('E');
+    this.friendKey = this.input.keyboard!.addKey('T');
+    this.friendMarks = this.npcs
+      .filter((npc) => FRIEND_BY_ID[npc.spawn.id])
+      .map((npc) => ({
+        npc,
+        label: this.add
+          .text(npc.spawn.x + 9, npc.spawn.y - npc.sprite.height + 2, '!', {
+            fontFamily: 'Georgia, serif',
+            fontSize: '13px',
+            fontStyle: 'bold',
+            color: '#ff8ab0',
+            stroke: '#1a1420',
+            strokeThickness: 3,
+          })
+          .setOrigin(0.5, 1)
+          .setResolution(4)
+          .setDepth(LABEL_DEPTH)
+          .setVisible(false),
+      }));
 
     // --- player
     this.physics.world.setBounds(0, 0, worldW, worldH);
@@ -312,6 +338,7 @@ export class WorldScene extends Phaser.Scene {
     this.api = this.makeApi();
     for (const hooks of STORY_HOOKS) hooks.create?.(this.api);
     this.refresh();
+    this.flowers = new FlowerField(this, map, this.solids, this.player);
 
     // --- camera
     const cam = this.cameras.main;
@@ -391,6 +418,7 @@ export class WorldScene extends Phaser.Scene {
     this.resolveSwordHits();
     this.checkShrines();
     this.checkTalk();
+    this.flowers.update();
     this.checkExits();
     for (const hooks of STORY_HOOKS) hooks.update?.(this.api, delta);
     this.darkness?.setPosition(this.player.x, this.player.y);
@@ -637,6 +665,7 @@ export class WorldScene extends Phaser.Scene {
       p.image.setVisible(visible);
       if (p.zone) (p.zone.body as Phaser.Physics.Arcade.StaticBody).enable = visible;
     }
+    this.drawFriendMarks();
     // things that change with the story: an opened chest, a lit beacon...
     for (const npc of this.npcs) {
       const alt = npc.spawn.frameIf;
@@ -751,6 +780,14 @@ export class WorldScene extends Phaser.Scene {
   // ------------------------------------------------------------ the player
 
   /** Show the E prompt near someone and start a conversation on E. */
+  private drawFriendMarks(): void {
+    for (const { npc, label } of this.friendMarks) {
+      const mark = npc.visible ? friendMark(memory, npc.spawn.id) : null;
+      label.setVisible(mark !== null);
+      if (mark && label.text !== mark) label.setText(mark);
+    }
+  }
+
   private checkTalk(): void {
     const p = this.player;
     let near: Npc | null = null;
@@ -768,10 +805,16 @@ export class WorldScene extends Phaser.Scene {
     // a Talk tap far from anyone is dropped; while busy it is left for the conversation
     const pressed = Phaser.Input.Keyboard.JustDown(this.talkKey) || (canTalk && consume('talk'));
     if (!near && !p.busy) consume('talk');
+    // T: someone you have already talked with
+    const friend = near !== null && FRIEND_BY_ID[near.spawn.id] !== undefined && hasMet(memory, near.spawn.id);
+    const pressedFriend = Phaser.Input.Keyboard.JustDown(this.friendKey) || (canTalk && friend && consume('friend'));
+    if (!p.busy && !friend) consume('friend');
+    const promptText = friend ? 'E talk   T friend' : 'E';
+    if (canTalk && this.talkPrompt.text !== promptText) this.talkPrompt.setText(promptText);
     this.talkPrompt.setVisible(canTalk);
     if (!near || !canTalk) return;
     this.talkPrompt.setPosition(near.spawn.x, near.spawn.y - near.sprite.height - 2);
-    if (!pressed) return;
+    if (!pressed && !(friend && pressedFriend)) return;
 
     // people turn to look at you
     if (!near.spawn.static) {
@@ -782,7 +825,12 @@ export class WorldScene extends Phaser.Scene {
     }
 
     p.busy = true;
+    if (!pressed) {
+      this.game.events.emit('dialogue-start', 'friend:' + near.spawn.id);
+      return;
+    }
     memory.set('talks', memory.num('talks') + 1);
+    if (FRIEND_BY_ID[near.spawn.id]) memory.set('met_' + near.spawn.id);
     this.game.events.emit('dialogue-start', near.spawn.id);
   }
 
@@ -949,6 +997,8 @@ You need to be level ${exit.minLevel}.`;
         if (c.weather === 'storm') memory.set('saw_storm');
         if (c.hour < 1 || c.hour >= 23.5) memory.set('saw_midnight');
       }
+      this.flowers.newDay(c.day);
+      this.drawFriendMarks();
       this.rewards.push(...checkProgress(memory, { level: p.level, spells: p.known.size, day: c.day }));
     }
     if (this.rewards.length && now >= this.nextRewardAt && !p.busy && !p.dead && !this.travelling) {

@@ -3,7 +3,7 @@
  * The UI scene writes it; the player, conversations and menus read it.
  */
 
-export type TouchButton = 'attack' | 'cast' | 'talk' | 'technique' | 'spell';
+export type TouchButton = 'attack' | 'cast' | 'talk' | 'technique' | 'spell' | 'friend';
 
 export const touch = {
   /** the controls are shown (a touch screen was used) */

@@ -9,6 +9,7 @@ import { CHAPTER4_TITLE, chapter4Objective } from './chapter4';
 import { chapter5Hooks } from './chapter5Hooks';
 import { CHAPTER5_TITLE, chapter5Objective } from './chapter5';
 import { masterHooks } from './masterHooks';
+import { friendHooks } from './friendHooks';
 import { MASTER_TITLE, masterObjective } from './master';
 import type { Facts } from './dialogue';
 import type { Memory } from './memory';
@@ -22,6 +23,7 @@ export const STORY_HOOKS: StoryHooks[] = [
   chapter4Hooks,
   chapter5Hooks,
   masterHooks,
+  friendHooks,
 ];
 
 /** The chapter the player is in, and what to do next (shown at the top-right). */

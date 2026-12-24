@@ -8,7 +8,7 @@ const FONT = 'Georgia, "Times New Roman", serif';
 const BOX_W = 720;
 const BOX_H = 220;
 const CHARS_PER_SECOND = 55;
-const MAX_CHOICES = 4;
+const MAX_CHOICES = 5;
 
 /**
  * The talking window at the bottom of the screen.
@@ -80,7 +80,7 @@ export class DialogueBox {
       .setVisible(false);
 
     this.keys = scene.input.keyboard!.addKeys(
-      'E,SPACE,ENTER,UP,DOWN,W,S,Z,ONE,TWO,THREE,FOUR',
+      'E,SPACE,ENTER,UP,DOWN,W,S,Z,ONE,TWO,THREE,FOUR,FIVE',
     ) as Record<string, Phaser.Input.Keyboard.Key>;
   }
 
@@ -172,7 +172,7 @@ export class DialogueBox {
     const confirm = [k.E, k.SPACE, k.ENTER].map((key) => just(key)).some(Boolean) || consume('talk');
     const up = [k.UP, k.W, k.Z].map((key) => just(key)).some(Boolean);
     const down = [k.DOWN, k.S].map((key) => just(key)).some(Boolean);
-    const number = [k.ONE, k.TWO, k.THREE, k.FOUR].map((key) => just(key)).indexOf(true);
+    const number = [k.ONE, k.TWO, k.THREE, k.FOUR, k.FIVE].map((key) => just(key)).indexOf(true);
 
     // the key press that opened the box must not also skip the first line
     if (this.scene.time.now - this.openedAt < 150) return;

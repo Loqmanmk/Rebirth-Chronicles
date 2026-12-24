@@ -63,6 +63,21 @@ function makeItemIcons(scene: Phaser.Scene): void {
         rect(c, ox + 2, 2, 4, 4, col);
         rect(c, ox + 3, 1, 1, 3, '#ffffff');
         break;
+      case 'flower':
+        rect(c, ox + 4, 4, 1, 4, '#3f8a46');
+        disc(c, ox + 4, 3, 3, 2.5, col);
+        rect(c, ox + 4, 2, 1, 2, '#ffe680');
+        break;
+      case 'cake':
+        rect(c, ox + 1, 3, 6, 4, col);
+        rect(c, ox + 1, 2, 6, 2, '#fff0d8');
+        rect(c, ox + 3, 0, 2, 2, '#e0404a');
+        break;
+      case 'book':
+        rect(c, ox + 1, 1, 6, 6, col);
+        rect(c, ox + 6, 2, 1, 5, '#fff4d6');
+        rect(c, ox + 2, 3, 3, 1, '#ffd860');
+        break;
       case 'essence':
         disc(c, ox + 4, 4, 3.5, 3.5, '#2a1a3a');
         disc(c, ox + 4, 4, 2, 2, col);

@@ -12,6 +12,7 @@ import { waystoneFor } from './waystones';
 import { buildUndercroft } from './undercroftMap';
 import { buildVillage } from './villageMap';
 import { addFestival } from './festivals';
+import { addSideObjects } from './sideObjects';
 
 const BUILDERS: Record<MapId, () => WorldMap> = {
   village: buildVillage,
@@ -36,6 +37,7 @@ export function buildMap(id: MapId): WorldMap {
     map.entries.waystone = stone.entry;
   }
   addFestival(map);
+  addSideObjects(map);
   return map;
 }
 

@@ -7,7 +7,7 @@ import type { Memory } from '../story/memory';
  * equipment from them at your workbench.
  */
 
-export type ItemId = 'gold' | 'gel' | 'pelt' | 'ember' | 'bark' | 'stone' | 'crystal' | 'essence' | 'skysteel';
+export type ItemId = 'gold' | 'gel' | 'pelt' | 'ember' | 'bark' | 'stone' | 'crystal' | 'essence' | 'skysteel' | 'flower' | 'cake' | 'book';
 
 export const ITEMS: Record<ItemId, { name: string; plural: string; color: number }> = {
   gold: { name: 'Gold', plural: 'Gold', color: 0xffd860 },
@@ -19,10 +19,14 @@ export const ITEMS: Record<ItemId, { name: string; plural: string; color: number
   crystal: { name: 'Crystal', plural: 'Crystals', color: 0x7fd8ff },
   essence: { name: 'Void Essence', plural: 'Void Essence', color: 0xa040e0 },
   skysteel: { name: 'Skysteel', plural: 'Skysteel', color: 0xc0e8ff },
+  // presents for friends (key T): flowers grow in the grass, Tobin sells the others
+  flower: { name: 'Wildflower', plural: 'Wildflowers', color: 0xe070d0 },
+  cake: { name: 'Honey Cake', plural: 'Honey Cakes', color: 0xf0b050 },
+  book: { name: 'Storybook', plural: 'Storybooks', color: 0x6a9ae0 },
 };
 
 /** Order in the inventory panel. */
-export const ITEM_ORDER: ItemId[] = ['gold', 'gel', 'pelt', 'ember', 'bark', 'stone', 'crystal', 'essence', 'skysteel'];
+export const ITEM_ORDER: ItemId[] = ['gold', 'gel', 'pelt', 'ember', 'bark', 'stone', 'crystal', 'essence', 'skysteel', 'flower', 'cake', 'book'];
 
 export type Cost = Partial<Record<ItemId, number>>;
 

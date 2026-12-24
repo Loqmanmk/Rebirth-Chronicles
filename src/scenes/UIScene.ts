@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { timeLabel, WEATHER_NAMES, type ClockState } from '../systems/clock';
 import { use3D } from '../three/World3D';
 import { ProgressPanel } from '../ui/ProgressPanel';
+import { friendConversation, sideObjectives } from '../story/friends';
 import { sound } from '../audio/sound';
 import { SPELLS, SPELL_BY_ID, type SpellId } from '../magic/spells';
 import type { Stats } from '../systems/progression';
@@ -66,6 +67,7 @@ export class UIScene extends Phaser.Scene {
   private weather2d!: Phaser.GameObjects.Particles.ParticleEmitter;
   private weatherShown = '';
   private hudWidth = 0;
+  private objectiveShown = '';
   /** H: achievements and daily quests */
   private progress!: ProgressPanel;
   private savedNote!: Phaser.GameObjects.Text;
@@ -90,6 +92,7 @@ export class UIScene extends Phaser.Scene {
 
   create(data: UIData): void {
     this.hudWidth = 0;
+    this.objectiveShown = '';
     this.weatherShown = '';
     this.touchLayout = false;
     // this scene restarts on every map change: forget the icons of the last run
@@ -274,7 +277,7 @@ export class UIScene extends Phaser.Scene {
         width / 2,
         height - 118,
         'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R\n' +
-          'Talk: E    Guild: G    Bag: I    Stats: C    Journey: H    Music: M    Sounds: N    Map: Tab    Pause: Esc',
+          'Talk: E    Friends: T    Guild: G    Bag: I    Stats: C    Journey: H    Music: M    Sounds: N    Map: Tab    Pause: Esc',
         {
           fontFamily: FONT,
           fontSize: '14px',
@@ -502,7 +505,8 @@ export class UIScene extends Phaser.Scene {
   }
 
   private startDialogue(npcId: string): void {
-    const conv = CONVERSATIONS[npcId];
+    // "friend:<id>" (key T) is built fresh from what the game remembers right now
+    const conv = npcId.startsWith('friend:') ? friendConversation(npcId.slice(7), memory) : CONVERSATIONS[npcId];
     if (conv) this.dialogue.open(conv);
     else this.game.events.emit('dialogue-close');
   }
@@ -554,8 +558,13 @@ export class UIScene extends Phaser.Scene {
       spells: this.registry.get('knownSpells') ?? [],
     });
     if (this.chapterText.text !== chapter.title) this.chapterText.setText(chapter.title);
-    if (this.questText.text !== chapter.objective) {
-      this.questText.setText(chapter.objective);
+    // the newest side mission is shown under the story objective
+    const sides = sideObjectives(memory);
+    const more = sides.length > 1 ? `  (+${sides.length - 1} more)` : '';
+    const objective = chapter.objective + (sides.length ? `\n♥ ${sides[0]}${more}` : '');
+    if (this.objectiveShown !== objective) {
+      this.objectiveShown = objective;
+      this.questText.setText(objective);
       this.drawQuestBox();
     }
     const mana: number = this.registry.get('mana') ?? 0;

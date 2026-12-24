@@ -9,13 +9,21 @@ import {
   dailyView,
   loginStreak,
   unlocked,
+  type Achievement,
   type Facts,
 } from '../systems/achievements';
+import { ITEMS } from '../items/items';
+import { friendMark, FRIENDS, hasMet, hearts, heartText, type Friend } from '../story/friends';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 const PER_PAGE = 12;
 
-/** H: today's daily quests, the login streak, and every achievement. */
+interface Row {
+  text: string;
+  color: string;
+}
+
+/** H: today's daily quests, the login streak, every achievement, and your friends. */
 export class ProgressPanel {
   open = false;
   private container: Phaser.GameObjects.Container;
@@ -91,7 +99,7 @@ export class ProgressPanel {
   }
 
   private turn(d: number): void {
-    const pages = Math.ceil(ACHIEVEMENTS.length / PER_PAGE);
+    const pages = this.pages(this.facts()).length;
     this.page = (this.page + d + pages) % pages;
     sound.sfx('select');
     this.refresh();
@@ -117,24 +125,45 @@ export class ProgressPanel {
       ].join('\n'),
     );
 
+    const pages = this.pages(f);
+    this.page = Math.min(this.page, pages.length - 1);
+    const page = pages[this.page];
+    this.head.setText(page.head);
+    this.pageLabel.setText(`page ${this.page + 1} / ${pages.length}`);
+    this.rows.forEach((row, i) => row.setText(page.rows[i]?.text ?? '').setColor(page.rows[i]?.color ?? '#c8c8d4'));
+  }
+
+  private pages(f: Facts): { head: string; rows: Row[] }[] {
     const got = ACHIEVEMENTS.filter((a) => unlocked(memory, a.id)).length;
-    this.head.setText(`Achievements   ${got} / ${ACHIEVEMENTS.length}`);
-    const pages = Math.ceil(ACHIEVEMENTS.length / PER_PAGE);
-    this.pageLabel.setText(`page ${this.page + 1} / ${pages}`);
-    this.rows.forEach((row, i) => {
-      const a = ACHIEVEMENTS[this.page * PER_PAGE + i];
-      if (!a) {
-        row.setText('');
-        return;
-      }
-      const done = unlocked(memory, a.id);
-      if (!done && a.secret) {
-        row.setText('?   A secret achievement').setColor('#6d6878');
-        return;
-      }
-      const value = Math.min(a.goal, Math.floor(a.value(memory, f)));
-      const progress = done ? '' : a.goal > 1 ? `   (${value} / ${a.goal})` : '';
-      row.setText(`${done ? '★' : '☆'}  ${a.name}  —  ${a.desc}${progress}`).setColor(done ? '#ffd860' : '#c8c8d4');
-    });
+    const met = FRIENDS.filter((x) => hasMet(memory, x.id)).length;
+    const out: { head: string; rows: Row[] }[] = [];
+    const add = (head: string, rows: Row[]) => {
+      for (let i = 0; i < rows.length; i += PER_PAGE) out.push({ head, rows: rows.slice(i, i + PER_PAGE) });
+    };
+    add(`Achievements   ${got} / ${ACHIEVEMENTS.length}`, ACHIEVEMENTS.map((a) => this.achievementRow(a, f)));
+    add(`Friends   ${met} / ${FRIENDS.length} met    (press T next to them)`, this.metFirst().map((x) => this.friendRow(x)));
+    return out;
+  }
+
+  /** people you know, best friends first; then the ones still to meet */
+  private metFirst(): Friend[] {
+    const rank = (x: Friend) => (hasMet(memory, x.id) ? 10 + hearts(memory, x.id) : 0);
+    return [...FRIENDS].sort((a, b) => rank(b) - rank(a));
+  }
+
+  private achievementRow(a: Achievement, f: Facts): Row {
+    const done = unlocked(memory, a.id);
+    if (!done && a.secret) return { text: '?   A secret achievement', color: '#6d6878' };
+    const value = Math.min(a.goal, Math.floor(a.value(memory, f)));
+    const progress = !done && a.goal > 1 ? `   (${value} / ${a.goal})` : '';
+    return { text: `${done ? '★' : '☆'}  ${a.name}  —  ${a.desc}${progress}`, color: done ? '#ffd860' : '#c8c8d4' };
+  }
+
+  private friendRow(x: Friend): Row {
+    if (!hasMet(memory, x.id)) return { text: '?   Someone you have not met', color: '#6d6878' };
+    const loves = memory.has('knows_' + x.id) ? `   loves ${ITEMS[x.loved].plural}` : '';
+    const mark = friendMark(memory, x.id);
+    const problem = mark === '!' ? '   needs help!' : mark === '?' ? '   is waiting for you' : '';
+    return { text: `${heartText(hearts(memory, x.id))}   ${x.name}${loves}${problem}`, color: '#ffb0c8' };
   }
 }

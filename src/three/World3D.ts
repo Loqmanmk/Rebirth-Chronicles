@@ -569,6 +569,11 @@ export class World3D {
     });
 
     // remove what disappeared
+    for (const [obj, m] of this.models) {
+      if (obj.scene) continue; // still in the world
+      this.scene.remove(m.obj);
+      this.models.delete(obj);
+    }
     for (const [obj, m] of this.mirrors) {
       if (m.seen === this.frameNo) continue;
       if (obj.active && m.kind !== 'sprite' && m.kind !== 'flat') {
@@ -595,6 +600,7 @@ export class World3D {
       if (SKIP_KEYS.has(key)) return;
       const enemy = this.enemySet.has(obj) ? (obj as Enemy) : null;
       if (CHARACTER_STYLES[key]) this.mirrorCharacter(obj, obj === this.link.player, dt);
+      else if (key === 'wildflower') this.addModel(obj, key); // grows while you are on the map; a model from now on
       else if (enemy && (enemy.kind === 'slime' || enemy.kind === 'king')) this.mirrorSlime(enemy, dt);
       else if (enemy && this.mirrorMonster(enemy, dt)) return;
       else if (key === 'orb') this.mirrorOrb(obj);
@@ -974,6 +980,8 @@ export class World3D {
       m.mat.needsUpdate = true;
     }
     if (m.text.last !== sig) {
+      // a text of another size needs a new texture on the graphics card
+      if (m.text.last) m.text.tex.dispose();
       m.text.last = sig;
       m.text.tex.needsUpdate = true;
     }

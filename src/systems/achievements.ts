@@ -1,4 +1,5 @@
 import type { Memory } from '../story/memory';
+import { countFriends, MAX_HEARTS, missionsHelped, SIDE_MISSIONS } from '../story/friends';
 
 /**
  * Achievements, daily quests and the daily login reward.
@@ -70,6 +71,9 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'home', name: 'Dream Home', desc: 'Finish your Homestead', value: flag('home3'), goal: 1, gold: 150, secret: true },
   { id: 'teacher', name: 'Teacher', desc: 'Take 3 apprentices', value: (m) => countFlags(m, 'appr_'), goal: 3, gold: 150, secret: true },
   { id: 'festive', name: 'Festive Spirit', desc: 'Open a festival present', value: (m) => countFlags(m, 'festivalGift'), goal: 1, gold: 30 },
+  { id: 'friends', name: 'Loved by Many', desc: 'Reach 3 hearts with 5 people', value: (m) => countFriends(m, 3), goal: 5, gold: 120 },
+  { id: 'best', name: 'Best Friends', desc: 'Reach 5 hearts with someone', value: (m) => countFriends(m, MAX_HEARTS), goal: 1, gold: 120 },
+  { id: 'helper', name: 'A Helping Hand', desc: 'Finish every side mission', value: missionsHelped, goal: SIDE_MISSIONS.length, gold: 250 },
   { id: 'daily', name: 'Daily Hero', desc: 'Complete 10 daily quests', value: (m) => m.num('dailyDone'), goal: 10, gold: 120 },
   { id: 'loyal', name: 'Loyal Friend', desc: 'Play 7 days in a row', value: (m) => m.num('loginStreak'), goal: 7, gold: 150 },
 ];

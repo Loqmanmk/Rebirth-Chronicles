@@ -664,6 +664,66 @@ B.pumpkin = () => {
   return g;
 };
 
+// ---------------------------------------------------------------- side missions
+
+/** Biscuit, Tobin's cat: round, orange, tail up */
+B.lost_cat = () => {
+  const g = new THREE.Group();
+  const cat = new THREE.Group();
+  cat.position.z = -0.2;
+  g.add(cat);
+  const fur = '#e8903a';
+  add(cat, ball(0.24), fur, 0, 0.26, -0.08).scale.set(0.9, 0.85, 1.25);
+  for (const z of [-0.2, -0.05]) add(cat, new THREE.TorusGeometry(0.2, 0.025, 5, 14), '#c8702a', 0, 0.28, z);
+  add(cat, ball(0.17), fur, 0, 0.45, 0.2);
+  for (const s of [-1, 1]) {
+    add(cat, cone(0.06, 0.14, 4), fur, 0.1 * s, 0.62, 0.2);
+    add(cat, ball(0.03, 6), '#2a1c14', 0.07 * s, 0.48, 0.35);
+    add(cat, ball(0.05, 6), '#fff0d8', 0.09 * s, 0.05, 0.12);
+    add(cat, ball(0.05, 6), '#fff0d8', 0.09 * s, 0.05, -0.24);
+  }
+  add(cat, ball(0.02, 5), '#ff8a9a', 0, 0.43, 0.37);
+  const tail = new THREE.Group();
+  tail.position.set(0, 0.35, -0.34);
+  add(tail, cyl(0.04, 0.05, 0.4, 6), fur, 0, 0.18, 0);
+  add(tail, ball(0.055, 6), '#fff0d8', 0, 0.4, 0);
+  cat.add(tail);
+  tickAll(g, (t) => {
+    tail.rotation.z = Math.sin(t * 2.5) * 0.4;
+    cat.scale.y = 1 + Math.sin(t * 3) * 0.03;
+  });
+  return g;
+};
+
+B.lost_flute = () => {
+  const g = new THREE.Group();
+  const flute = add(g, cyl(0.05, 0.05, 0.8, 8), '#b08050', 0, 0.12, -0.2, 0, 0.3, Math.PI / 2);
+  for (const y of [-0.15, 0, 0.15]) add(flute, ball(0.022, 5), '#4a2f18', 0.045, y, 0.02);
+  const spark = add(g, new THREE.OctahedronGeometry(0.09, 0), glow('#ffe680'), 0, 0.6, -0.2);
+  tickAll(g, (t) => {
+    spark.rotation.y = t * 2;
+    spark.position.y = 0.6 + Math.sin(t * 3) * 0.08;
+  });
+  return g;
+};
+
+/** a flower to pick, with a little sparkle so you can see it from afar */
+B.wildflower = () => {
+  const g = new THREE.Group();
+  add(g, cyl(0.02, 0.03, 0.42, 5), '#3f8a46', 0, 0.21, -0.1);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    add(g, ball(0.08, 7), '#e070d0', Math.cos(a) * 0.1, 0.45, -0.1 + Math.sin(a) * 0.1).scale.y = 0.5;
+  }
+  add(g, ball(0.06, 7), '#ffe680', 0, 0.47, -0.1);
+  const spark = add(g, new THREE.OctahedronGeometry(0.05, 0), glow('#ffffff'), 0, 0.75, -0.1);
+  tickAll(g, (t) => {
+    spark.position.y = 0.75 + Math.sin(t * 3) * 0.06;
+    spark.rotation.y = t * 3;
+  });
+  return g;
+};
+
 function noticeBoard(ranking: boolean): THREE.Group {
   const g = new THREE.Group();
   for (const x of [-0.6, 0.6]) add(g, box(0.1, 1.5, 0.1), '#6b4423', x, 0.75, -0.2);
