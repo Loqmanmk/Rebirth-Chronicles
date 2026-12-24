@@ -20,7 +20,7 @@ import { buildTerrain, tileColors } from './terrain3d';
 import { buildModel, hasModel, STATEFUL } from './buildings';
 import { buildMonster, type MonsterRig } from './monsters';
 import { Sky3D } from './sky3d';
-import { animeHero, animeOn } from './animeHero';
+import { animeHero, animeOn, type AnimeHero } from './animeHero';
 import { clockNow, hasSky } from '../systems/clock';
 import { memory } from '../story/memory';
 import { Tile } from '../art/textures';
@@ -853,19 +853,21 @@ export class World3D {
           if (o.name === 'silhouette') o.visible = outline;
         });
       }
-      const anime = animeOn() ? animeHero() : null;
-      if (anime) {
+      const anime = animeHero();
+      const worn = rig.root.userData.anime as AnimeHero | null | undefined;
+      if (worn && worn !== anime) {
+        // another hero was chosen: take this one off, and build a new body at the next frame
+        worn.leave();
+        rig.root.userData.anime = null;
+        m.key = '';
+      } else if (anime) {
         if (anime.rig !== rig) {
           anime.wear(rig);
           rig.root.userData.outline = undefined;
         }
         anime.update(m.walk, walking, this.photo?.pose ?? 'none', dt, this.time.value);
-      } else if (rig.root.userData.anime) {
-        // back to the classic hero: build a new one at the next frame
-        animeHero()?.leave();
-        m.key = '';
+        rig.root.userData.anime = anime;
       }
-      rig.root.userData.anime = anime !== null;
     }
   }
 

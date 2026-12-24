@@ -2,7 +2,7 @@ import Phaser from 'phaser';
 import { LEVEL_NAMES, sound } from '../audio/sound';
 import { arrowEnabled, setArrowEnabled } from './ObjectiveMarker';
 import { setUse3D, use3D } from '../three/World3D';
-import { animeOn, setAnimeOn } from '../three/animeHero';
+import { changeHero, heroChoice } from '../three/animeHero';
 import { coop } from '../online/coop';
 
 const FONT = 'Georgia, "Times New Roman", serif';
@@ -150,7 +150,7 @@ export class PauseMenu {
       case 'view':
         return `View:  ${use3D() ? '3D' : '2D (classic)'}`;
       case 'hero':
-        return `Hero:  ${!use3D() ? 'Classic (anime needs 3D)' : animeOn() ? 'Anime' : 'Classic'}`;
+        return use3D() ? `Hero:  ◀ ${heroChoice()} ▶` : 'Hero:  Classic (anime needs 3D)';
       case 'controls':
         return 'Controls';
       case 'title':
@@ -199,7 +199,7 @@ export class PauseMenu {
     else if (item === 'arrow') setArrowEnabled(!arrowEnabled());
     else if (item === 'hero') {
       if (!use3D()) return;
-      setAnimeOn(!animeOn());
+      changeHero(d);
     } else if (item === 'view') {
       // switching the view reloads the map from the save
       setUse3D(!use3D());

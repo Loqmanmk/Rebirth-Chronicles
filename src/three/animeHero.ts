@@ -11,59 +11,76 @@ import { toon, type CharRig } from './models';
  * knees, elbows, fingers, blinking, a smile, and hair and coat that move.
  */
 
-const FILE = 'characters/hero-boy.vrm';
+/** the heroes to choose from (Esc > Hero); classic is the simple 3D hero with the creator's colours */
+export const HEROES = [
+  { id: 'classic', name: 'Classic', file: '' },
+  { id: 'boy', name: 'Anime boy', file: 'characters/hero-boy.vrm' },
+  { id: 'girl', name: 'Anime girl', file: 'characters/hero-girl.vrm' },
+] as const;
+type HeroId = (typeof HEROES)[number]['id'];
+
 const KEY = 'rebirth-anime-hero';
 /** from the T-pose of the model to arms hanging down */
 const ARM_DOWN = 1.27;
 const HEAD = 1.14;
 
-let on = false;
+let chosen: HeroId = 'classic';
 try {
-  on = localStorage.getItem(KEY) === '1';
+  const saved = localStorage.getItem(KEY);
+  // '1' was the boy, when he was the only one
+  chosen = saved === '1' ? 'boy' : (HEROES.find((h) => h.id === saved)?.id ?? 'classic');
 } catch {
   // private browsing: the choice is just not remembered
 }
 
 export function animeOn(): boolean {
-  return on;
+  return chosen !== 'classic';
 }
 
-export function setAnimeOn(value: boolean): void {
-  on = value;
+export function heroChoice(): string {
+  return HEROES.find((h) => h.id === chosen)!.name;
+}
+
+/** The next (1) or previous (-1) hero of the list. */
+export function changeHero(d: number): void {
+  const i = HEROES.findIndex((h) => h.id === chosen);
+  chosen = HEROES[(i + d + HEROES.length) % HEROES.length].id;
   try {
-    localStorage.setItem(KEY, value ? '1' : '0');
+    localStorage.setItem(KEY, chosen);
   } catch {
     // not remembered
   }
 }
 
-let hero: AnimeHero | null = null;
-let loading = false;
+/** Heroes already asked for: null while downloading (or if it failed). */
+const loaded = new Map<HeroId, AnimeHero | null>();
 
-/** The anime hero, or null while it downloads (the simple hero is shown meanwhile). */
+/** The chosen anime hero, or null: classic chosen, or still downloading (the simple hero is shown meanwhile). */
 export function animeHero(): AnimeHero | null {
-  if (!hero && !loading) {
-    loading = true;
-    // on an error `loading` stays true: the simple hero is kept, without trying again every frame
-    load().then(
-      (h) => (hero = h),
+  if (!animeOn()) return null;
+  const id = chosen;
+  if (!loaded.has(id)) {
+    // on an error it stays null: the simple hero is kept, without trying again every frame
+    loaded.set(id, null);
+    load(HEROES.find((h) => h.id === id)!.file).then(
+      (h) => loaded.set(id, h),
       (e) => console.warn('The anime hero could not be loaded', e),
     );
   }
-  return hero;
+  return loaded.get(id) ?? null;
 }
 
-async function load(): Promise<AnimeHero> {
+async function load(file: string): Promise<AnimeHero> {
   const [{ GLTFLoader }, { VRMLoaderPlugin, VRMUtils }] = await Promise.all([
     import('three/examples/jsm/loaders/GLTFLoader.js'),
     import('@pixiv/three-vrm'),
   ]);
   const loader = new GLTFLoader();
   loader.register((parser) => new VRMLoaderPlugin(parser));
-  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + FILE);
+  const gltf = await loader.loadAsync(import.meta.env.BASE_URL + file);
   const vrm = gltf.userData.vrm as VRM;
   VRMUtils.removeUnnecessaryVertices(gltf.scene);
-  return new AnimeHero(vrm);
+  return new AnimeHero(vrm, file.includes('girl'));
 }
 
 export class AnimeHero {
@@ -76,7 +93,18 @@ export class AnimeHero {
   private down = new THREE.Quaternion();
   private axisZ = new THREE.Vector3(0, 0, 1);
 
-  constructor(private vrm: VRM) {
+  private pose = 'none';
+
+  /** `kneels`: kneels (in a short coat) instead of sitting legs forward */
+  constructor(
+    private vrm: VRM,
+    private kneels: boolean,
+  ) {
+    // the hair falls back into place faster, the coat flies less
+    vrm.springBoneManager?.joints.forEach((j) => {
+      if (j.bone.name.includes('Hair')) j.settings.gravityPower = 0.12;
+      if (j.bone.name.includes('CoatSkirt')) j.settings.stiffness *= 1.8;
+    });
     vrm.scene.updateMatrixWorld(true);
     const height = this.bone('head')!.getWorldPosition(new THREE.Vector3()).y;
     // a little taller than the round villagers, with a slightly bigger head: easier to see from far
@@ -175,6 +203,15 @@ export class AnimeHero {
     const knee = (forward: number) => (sitting ? 0.12 : walking ? 0.12 + 0.95 * Math.max(0, forward) : 0.02);
     this.turn('leftLowerLeg', knee(-Math.cos(walk)), 0, 0);
     this.turn('rightLowerLeg', knee(Math.cos(walk)), 0, 0);
+    const kneeling = sitting && this.kneels;
+    if (kneeling) {
+      rig.body.position.y = -0.5;
+      for (const side of ['left', 'right'] as const) {
+        this.turn(`${side}UpperLeg`, -0.08, 0, 0);
+        this.turn(`${side}LowerLeg`, 1.62, 0, 0);
+      }
+    }
+    for (const side of ['left', 'right'] as const) this.turn(`${side}Foot`, kneeling ? 0.9 : 0, 0, 0);
     const elbow = walking ? 0.55 : 0.18;
     this.turn('leftLowerArm', 0, -elbow, 0);
     this.turn('rightLowerArm', 0, busy ? 0.1 : elbow, 0);
@@ -201,7 +238,10 @@ export class AnimeHero {
     face?.setValue('happy', smiling ? 0.8 : 0);
 
     // after a jump to another place, hair and coat start again at rest
-    if (this.last.distanceToSquared(rig.root.position) > 2) {
+    // (also when a photo pose starts or ends)
+    if (this.last.distanceToSquared(rig.root.position) > 2 || pose !== this.pose) {
+      this.pose = pose;
+      this.vrm.humanoid.update();
       rig.root.updateMatrixWorld(true);
       this.vrm.springBoneManager?.reset();
     }
