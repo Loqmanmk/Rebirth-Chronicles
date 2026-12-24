@@ -20,6 +20,7 @@ import { buildTerrain, tileColors } from './terrain3d';
 import { buildModel, hasModel, STATEFUL } from './buildings';
 import { buildMonster, type MonsterRig } from './monsters';
 import { Sky3D } from './sky3d';
+import { animeHero, animeOn } from './animeHero';
 import { clockNow, hasSky } from '../systems/clock';
 import { memory } from '../story/memory';
 import { Tile } from '../art/textures';
@@ -581,7 +582,9 @@ export class World3D {
     this.camera.updateMatrixWorld();
     this.sun.position.set(this.cam.x - 9, 24, this.cam.z + 8);
     this.sun.target.position.set(this.cam.x, 0, this.cam.z);
-    this.heroLight?.position.set(px, 1.6, pz + 0.4);
+    // (the anime hero is taller: the light stands further away, not in their face)
+    const tall = animeOn();
+    this.heroLight?.position.set(px, tall ? 3 : 1.6, pz + (tall ? 2 : 0.4));
     this.sky?.update(clockNow(memory, this.link.map.id), dt, this.cam.x, this.cam.z, px, pz);
     this.updateHeal(px, pz, dt);
     // in dark places the fog starts just past the hero, whatever the camera distance
@@ -850,6 +853,19 @@ export class World3D {
           if (o.name === 'silhouette') o.visible = outline;
         });
       }
+      const anime = animeOn() ? animeHero() : null;
+      if (anime) {
+        if (anime.rig !== rig) {
+          anime.wear(rig);
+          rig.root.userData.outline = undefined;
+        }
+        anime.update(m.walk, walking, this.photo?.pose ?? 'none', dt, this.time.value);
+      } else if (rig.root.userData.anime) {
+        // back to the classic hero: build a new one at the next frame
+        animeHero()?.leave();
+        m.key = '';
+      }
+      rig.root.userData.anime = anime !== null;
     }
   }
 

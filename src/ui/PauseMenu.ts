@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { LEVEL_NAMES, sound } from '../audio/sound';
 import { arrowEnabled, setArrowEnabled } from './ObjectiveMarker';
 import { setUse3D, use3D } from '../three/World3D';
+import { animeOn, setAnimeOn } from '../three/animeHero';
 import { coop } from '../online/coop';
 
 const FONT = 'Georgia, "Times New Roman", serif';
@@ -27,7 +28,7 @@ const CONTROLS = [
   ['Pause menu', 'Esc'],
 ];
 
-type Item = 'resume' | 'progress' | 'coop' | 'music' | 'sfx' | 'arrow' | 'view' | 'controls' | 'title';
+type Item = 'resume' | 'progress' | 'coop' | 'music' | 'sfx' | 'arrow' | 'view' | 'hero' | 'controls' | 'title';
 
 /**
  * Esc: pause the game. Resume, volume levels, the list of controls,
@@ -38,7 +39,7 @@ export class PauseMenu {
   private container: Phaser.GameObjects.Container;
   private controls: Phaser.GameObjects.Container;
   private texts: Phaser.GameObjects.Text[] = [];
-  private items: Item[] = ['resume', 'progress', 'coop', 'music', 'sfx', 'arrow', 'view', 'controls', 'title'];
+  private items: Item[] = ['resume', 'progress', 'coop', 'music', 'sfx', 'arrow', 'view', 'hero', 'controls', 'title'];
   private selected = 0;
   private showingControls = false;
   private still = false;
@@ -49,7 +50,7 @@ export class PauseMenu {
   ) {
     const { width, height } = scene.scale;
     const W = 380;
-    const H = 420;
+    const H = 456;
     const dim = scene.add.rectangle(0, 0, width, height, 0x07061a, 0.55).setOrigin(0);
     const bg = scene.add
       .rectangle((width - W) / 2, (height - H) / 2, W, H, 0x1a1420, 0.96)
@@ -148,6 +149,8 @@ export class PauseMenu {
         return `Objective arrow:  ${arrowEnabled() ? 'On' : 'Off'}`;
       case 'view':
         return `View:  ${use3D() ? '3D' : '2D (classic)'}`;
+      case 'hero':
+        return `Hero:  ${!use3D() ? 'Classic (anime needs 3D)' : animeOn() ? 'Anime' : 'Classic'}`;
       case 'controls':
         return 'Controls';
       case 'title':
@@ -194,7 +197,10 @@ export class PauseMenu {
     if (item === 'music') sound.setMusicLevel(sound.musicLevel + d);
     else if (item === 'sfx') sound.setSfxLevel(sound.sfxLevel + d);
     else if (item === 'arrow') setArrowEnabled(!arrowEnabled());
-    else if (item === 'view') {
+    else if (item === 'hero') {
+      if (!use3D()) return;
+      setAnimeOn(!animeOn());
+    } else if (item === 'view') {
       // switching the view reloads the map from the save
       setUse3D(!use3D());
       this.open = false;
@@ -222,6 +228,7 @@ export class PauseMenu {
     else if (item === 'sfx') this.volume('sfx', sound.sfxLevel >= 3 ? -3 : 1);
     else if (item === 'arrow') this.volume('arrow', 1);
     else if (item === 'view') this.volume('view', 1);
+    else if (item === 'hero') this.volume('hero', 1);
     else if (item === 'controls') {
       this.showingControls = true;
       this.controls.setVisible(true);
