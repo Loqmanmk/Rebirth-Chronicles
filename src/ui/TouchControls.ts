@@ -27,7 +27,7 @@ export class TouchControls {
 
   constructor(
     private scene: Phaser.Scene,
-    actions: { bag: () => void; map: () => void; pet: () => void; decorate: () => void; photo: () => void; pause: () => void },
+    actions: { bag: () => void; map: () => void; pet: () => void; decorate: () => void; photo: () => void; coop: () => void; pause: () => void },
   ) {
     const { width, height } = scene.scale;
     this.stickCenter = { x: 120, y: height - 150 };
@@ -46,6 +46,7 @@ export class TouchControls {
       { label: 'II', x: width - 36, y: 294, r: 22, color: 0x8d8d99, press: actions.pause },
       { label: 'Pet', x: width - 36, y: 138, r: 22, color: 0xff8ab0, press: actions.pet },
       { label: 'Photo', x: width - 306, y: height - 76, r: 22, color: 0x8d8d99, press: actions.photo },
+      { label: 'Duo', x: width - 362, y: height - 76, r: 22, color: 0x9fe8ff, press: actions.coop },
       { label: 'Deco', x: width - 36, y: 346, r: 22, color: 0x7be09a, press: actions.decorate },
     ];
     const parts: Phaser.GameObjects.GameObject[] = [this.base, this.thumb];

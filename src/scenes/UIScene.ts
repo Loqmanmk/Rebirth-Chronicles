@@ -17,6 +17,10 @@ import { GUILD_BY_ID, playerGuild, rankName } from '../guilds/guilds';
 import { currentChapter } from '../story/chapters';
 import { CONVERSATIONS } from '../story/dialogues';
 import { memory } from '../story/memory';
+import { CoopPanel } from '../ui/CoopPanel';
+import { cannotJoin, friendHearts, friendMap } from '../coop/CoopWorld';
+import { coop, takeInvitation } from '../online/coop';
+import { ALL_MAP_NAMES } from '../world/mapNames';
 import { heroName } from '../art/playerLook';
 import { lifeNumber } from '../systems/rebirth';
 import { DialogueBox } from '../ui/DialogueBox';
@@ -96,6 +100,9 @@ export class UIScene extends Phaser.Scene {
   private hudBox!: Phaser.GameObjects.Graphics;
   private questBox!: Phaser.GameObjects.Graphics;
   private meditationPending = false;
+  private coopPanel!: CoopPanel;
+  /** the friend (or the waiting code) under the hearts */
+  private coopLabel!: Phaser.GameObjects.Text;
 
   constructor() {
     super('UI');
@@ -158,6 +165,13 @@ export class UIScene extends Phaser.Scene {
       fontFamily: FONT,
       fontSize: '14px',
       color: '#c8d8f0',
+      stroke: '#1a1420',
+      strokeThickness: 4,
+    });
+    this.coopLabel = this.add.text(16, 142, '', {
+      fontFamily: FONT,
+      fontSize: '14px',
+      color: '#9fe8ff',
       stroke: '#1a1420',
       strokeThickness: 4,
     });
@@ -286,9 +300,10 @@ export class UIScene extends Phaser.Scene {
     const hint = (this.hint = this.add
       .text(
         width / 2,
-        height - 118,
-        'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R\n' +
-          'Talk: E    Friends: T    Pet: P    Decorate: B    Guild: G    Bag: I    Stats: C    Journey: H    Photo: V    Music: M    Sounds: N    Map: Tab    Pause: Esc',
+        height - 124,
+        'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R    Guild: G\n' +
+          'Talk: E    Friends: T    Pet: P    Decorate: B    Bag: I    Stats: C    Journey: H    Map: Tab\n' +
+          'Play together: O    Photo: V    Music: M    Sounds: N    Pause: Esc',
         {
           fontFamily: FONT,
           fontSize: '14px',
@@ -402,7 +417,7 @@ export class UIScene extends Phaser.Scene {
     });
     this.workbench = new CraftPanel(this, (gear) => this.game.events.emit('gear-crafted', gear.id));
     this.input.keyboard!.on('keydown-I', () => {
-      if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.workbench.open) return;
+      if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.workbench.open || this.coopPanel.open) return;
       this.bag.toggle();
     });
     // waystone travel list
@@ -421,10 +436,11 @@ export class UIScene extends Phaser.Scene {
       return { level: world.player?.level ?? 1, spells: world.player?.known.size ?? 0, day: clock?.day ?? 1 };
     });
     this.input.keyboard!.on('keydown-H', () => {
-      if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.bag.open || this.workbench.open || this.pause.open || this.travel.open || this.worldMap.open) return;
+      if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.bag.open || this.workbench.open || this.coopPanel.open || this.pause.open || this.travel.open || this.worldMap.open) return;
       this.progress.toggle();
     });
     this.input.keyboard!.on('keydown-P', () => this.openPetMenu());
+    this.makeCoop();
     const openProgress = () => this.progress.show();
     this.game.events.on('open-progress', openProgress);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('open-progress', openProgress));
@@ -437,15 +453,16 @@ export class UIScene extends Phaser.Scene {
     // touch screens: joystick and buttons
     this.touchUi = new TouchControls(this, {
       bag: () => {
-        if (!this.dialogue.isOpen && !this.fishing.active && !this.cook.open && !this.decorate.open && !this.workbench.open) this.bag.toggle();
+        if (!this.dialogue.isOpen && !this.fishing.active && !this.cook.open && !this.decorate.open && !this.workbench.open && !this.coopPanel.open) this.bag.toggle();
       },
       map: () => this.toggleMap(),
       pet: () => this.openPetMenu(),
       decorate: () => this.openDecorate(),
       photo: () => this.openPhoto(),
+      coop: () => this.openCoop(),
       pause: () => {
         if (this.pause.open) this.pause.close();
-        else if (!this.dialogue.isOpen && !this.fishing.active && !this.cook.open && !this.decorate.open && !this.bag.open && !this.workbench.open) this.pause.show();
+        else if (!this.dialogue.isOpen && !this.fishing.active && !this.cook.open && !this.decorate.open && !this.bag.open && !this.workbench.open && !this.coopPanel.open) this.pause.show();
       },
     });
 
@@ -453,6 +470,10 @@ export class UIScene extends Phaser.Scene {
     this.pause = new PauseMenu(this, () => this.returnToTitle());
     this.input.keyboard!.on('keydown-ESC', () => {
       if (this.workbench.open || this.cook.open) return; // these close themselves
+      if (this.coopPanel.open) {
+        this.coopPanel.back();
+        return;
+      }
       if (this.fishing.active) {
         this.fishing.cancel();
         return;
@@ -502,6 +523,68 @@ export class UIScene extends Phaser.Scene {
       this.registry.events.off('changedata-knownSpells', this.drawSpells, this);
       this.registry.events.off('changedata-selectedSpell', this.drawSpells, this);
     });
+  }
+
+  // ------------------------------------------------------------ co-op
+
+  private makeCoop(): void {
+    const world = () => this.scene.get('World') as WorldScene;
+    this.coopPanel = new CoopPanel(this, {
+      goToFriend: () => {
+        const map = friendMap();
+        if (map && !cannotJoin()) world().goToFriend(map);
+      },
+      say: (i) => world().sayToFriend(i),
+    });
+    const kb = this.input.keyboard!;
+    kb.on('keydown-O', () => this.openCoop());
+    ['SIX', 'SEVEN', 'EIGHT', 'NINE', 'ZERO'].forEach((k, i) =>
+      kb.on('keydown-' + k, () => {
+        if (coop.connected && !this.coopPanel.open && this.scene.isActive('World')) world().sayToFriend(i);
+      }),
+    );
+    const joined = (name: string) => {
+      sound.sfx('quest');
+      this.coopPanel.close();
+      this.showToast(`${name} is playing with you!\nPress O to go to them, or 6 to say hello.`);
+    };
+    const left = (name: string) => this.showToast(`${name} stopped playing.`);
+    // (from the pause menu: the world wakes up first)
+    const open = () => this.time.delayedCall(60, () => this.openCoop());
+    coop.on('joined', joined);
+    coop.on('left', left);
+    this.game.events.on('open-coop', open);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      coop.off('joined', joined);
+      coop.off('left', left);
+      this.game.events.off('open-coop', open);
+    });
+    // opened from an invitation link: the code is already typed
+    this.time.delayedCall(1200, () => {
+      const w = this.scene.get('World') as unknown as { player?: { busy: boolean } };
+      if (w.player?.busy || this.coopPanel.open) return;
+      const code = takeInvitation();
+      if (code && coop.status === 'off') this.coopPanel.show(code);
+    });
+  }
+
+  /** O: play with a friend */
+  private openCoop(): void {
+    const world = this.scene.get('World') as unknown as { player?: { busy: boolean; dead: boolean } };
+    if (!this.scene.isActive('World') || !world.player || world.player.busy || world.player.dead) return;
+    if (this.bag.open || this.progress.open || this.worldMap.open || this.pause.open) return;
+    this.coopPanel.show();
+  }
+
+  private updateCoop(): void {
+    let text = '';
+    if (coop.connected && coop.friend) {
+      const map = friendMap();
+      const h = friendHearts();
+      const place = map === null ? 'on the way' : `♥ ${h.hp}/${h.max}` + (map === this.registry.get('mapId') ? '' : `  ·  ${ALL_MAP_NAMES[map]}`);
+      text = `${coop.friend.name}  ·  Lv ${h.level}  ·  ${place}`;
+    } else if (coop.status === 'waiting' && coop.code) text = `Waiting for a friend  ·  code ${coop.code.slice(0, 3)} ${coop.code.slice(3)}`;
+    if (this.coopLabel.text !== text) this.coopLabel.setText(text);
   }
 
   private showHud(text: string | null): void {
@@ -573,7 +656,7 @@ export class UIScene extends Phaser.Scene {
   private openPetMenu(): void {
     const world = this.scene.get('World') as unknown as { player?: { busy: boolean; dead: boolean } };
     if (!this.scene.isActive('World') || !world.player || world.player.busy || world.player.dead) return;
-    if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.progress.open || this.bag.open || this.workbench.open || this.pause.open || this.travel.open || this.worldMap.open) return;
+    if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.progress.open || this.bag.open || this.workbench.open || this.coopPanel.open || this.pause.open || this.travel.open || this.worldMap.open) return;
     if (!petMenu(memory)) {
       this.game.events.emit('toast', 'You have no pet yet.\nThey say a fox pup lives beside the north road of Willowbrook.');
       return;
@@ -632,6 +715,7 @@ export class UIScene extends Phaser.Scene {
     const gold = 'Gold: ' + memory.itemCount('gold');
     if (this.goldLabel.text !== gold) this.goldLabel.setText(gold);
     this.updateClock();
+    this.updateCoop();
     this.dialogue.update(delta);
     this.meditation.update(delta);
     this.fishing.update(delta);
@@ -714,7 +798,7 @@ export class UIScene extends Phaser.Scene {
 
 /** Open or close the world map (not over another window). */
   private toggleMap(): void {
-    if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.workbench.open || this.bag.open || this.travel.open || this.pause.open) return;
+    if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.workbench.open || this.coopPanel.open || this.bag.open || this.travel.open || this.pause.open) return;
     const world = this.scene.get('World') as WorldScene;
     if (!world.sys.isActive()) return;
     this.worldMap.toggle(world.mapView());
@@ -754,6 +838,7 @@ export class UIScene extends Phaser.Scene {
 
   /** Save, then leave the world for the title screen. */
   private returnToTitle(): void {
+    coop.leave();
     this.game.events.emit('request-save');
     this.scene.stop('World');
     this.scene.start('Title');

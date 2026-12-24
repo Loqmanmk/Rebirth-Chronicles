@@ -27,6 +27,8 @@ import { FRIEND_BY_ID, friendMark, hasMet } from '../story/friends';
 import { FlowerField } from '../world/flowers';
 import { HomeDecor } from '../world/HomeDecor';
 import { goldScale, hasPower } from '../systems/rebirth';
+import { coop } from '../online/coop';
+import { CoopWorld, landNextToFriend } from '../coop/CoopWorld';
 import { BuriedTreasure } from '../world/BuriedTreasure';
 import type { PhotoTarget } from '../ui/PhotoMode';
 import { visitorsToday } from '../world/visitors';
@@ -41,6 +43,8 @@ const TALK_RANGE = 24;
 const AUTOSAVE_EVERY = 20000; // ms
 const FX_DEPTH = 8500; // above the dungeon darkness
 const LABEL_DEPTH = 9000;
+/** co-op names of the monsters that are not part of the map */
+let nextNetId = 1;
 const isWide = (npc: Npc) => (npc.spawn.solid?.w ?? 0) > 40;
 /** the festival message is shown once per game session */
 let festivalAnnounced = false;
@@ -140,6 +144,8 @@ export class WorldScene extends Phaser.Scene {
   private nextMusicCheck = 0;
   /** the 3D view of this map (null in the classic 2D view) */
   private world3d: World3D | null = null;
+  /** the friend and the shared monsters */
+  private coop!: CoopWorld;
   private nextClockPublish = 0;
   /** achievements, daily quests and gifts waiting to be shown (one at a time) */
   private rewards: Reward[] = [];
@@ -321,9 +327,10 @@ export class WorldScene extends Phaser.Scene {
       (_shot, tile) => (tile as Phaser.Tilemaps.Tile).index === Tile.WALL,
     );
 
-    for (const spawn of map.enemies) {
-      if (present(spawn)) this.addEnemy(spawn.kind, spawn.x, spawn.y);
-    }
+    map.enemies.forEach((spawn, i) => {
+      // the same name in both games, so that co-op friends fight the same one
+      if (present(spawn)) this.addEnemy(spawn.kind, spawn.x, spawn.y, 'm' + i);
+    });
     this.physics.add.collider(this.enemies, this.ground);
     this.physics.add.collider(this.enemies, this.solids);
     this.physics.add.collider(this.enemies, this.enemies);
@@ -333,6 +340,7 @@ export class WorldScene extends Phaser.Scene {
     });
 
     // --- magic
+    this.coop = this.makeCoop();
     const caster = new SpellCaster(this, this.player, this.enemies, this.solids, this.ground, (e, dmg, x, y, opts) =>
       this.hitEnemy(e, dmg, x, y, opts),
     );
@@ -340,6 +348,7 @@ export class WorldScene extends Phaser.Scene {
     this.player.on('cast', (spell: SpellDef) => {
       memory.bump('casts', spell.id);
       caster.cast(spell);
+      this.coop.sendCast(spell.id);
     });
 
     this.shrines = map.shrines.map(({ spell, x, y }) => {
@@ -400,6 +409,7 @@ export class WorldScene extends Phaser.Scene {
     sound.music(map.music);
     this.nextMusicCheck = 0;
     this.registry.set('hasSky', hasSky(this.mapId));
+    this.registry.set('mapId', this.mapId);
     this.rewards = [];
     if (this.decor) this.welcomeVisitors();
     this.nextProgressCheck = this.time.now + 1500;
@@ -440,7 +450,9 @@ export class WorldScene extends Phaser.Scene {
       if (!this.enemies[i].active) this.enemies.splice(i, 1);
     }
     this.player.update(delta);
-    for (const enemy of this.enemies) enemy.tick(delta, this.player);
+    this.coop.update(delta);
+    // (a shared monster may just have been taken away)
+    for (const enemy of this.enemies) if (enemy.active) enemy.tick(delta, this.coop.targetFor(enemy));
     this.resolveSwordHits();
     this.checkShrines();
     this.checkTalk();
@@ -572,6 +584,7 @@ export class WorldScene extends Phaser.Scene {
       this.nextTalkAt = this.time.now + 400;
       this.levelSparks.explode(16, this.player.x, this.player.y);
       this.saveGame();
+      coop.introduce();
     };
     const onSelectSpell = (id: SpellId) => this.player.select(id);
     const onTravel = (map: MapId) => this.goTo(map, 'waystone');
@@ -735,18 +748,68 @@ export class WorldScene extends Phaser.Scene {
 
   // ------------------------------------------------------------ enemies
 
-  private addEnemy(kind: EnemyKind, x: number, y: number): Enemy {
+  /** Co-op: what the friend's messages may do in this world. */
+  private makeCoop(): CoopWorld {
+    return new CoopWorld({
+      scene: this,
+      mapId: this.mapId,
+      player: this.player,
+      enemies: this.enemies,
+      solids: this.solids,
+      ground: this.ground,
+      addPuppet: (kind, x, y) => this.addEnemy(kind, x, y),
+      removeEnemy: (e) => e.remove(),
+      hit: (e, damage, x, y, opts) => this.hitEnemy(e, damage, x, y, opts),
+      reward: (e, source, story) => {
+        sound.sfx('kill');
+        this.killRewards(e, source, story);
+      },
+      shoot: (...a) => this.enemyShoot(...a),
+      slam: (...a) => this.enemySlam(...a),
+      blink: (x, y) => this.blinkAt(x, y),
+    });
+  }
+
+  private blinkAt(x: number, y: number): void {
+    this.colorSparks.setParticleTint(0xa040e0);
+    this.colorSparks.explode(16, x, y);
+    sound.sfx('blink');
+  }
+
+  /** Jump to the friend's side (the co-op menu). */
+  goToFriend(map: MapId): void {
+    if (this.player.dead || this.travelling) return;
+    if (map !== this.mapId) {
+      landNextToFriend();
+      this.goTo(map, 'waystone');
+      return;
+    }
+    const f = this.coop.here;
+    if (f) (this.player.body as Phaser.Physics.Arcade.Body).reset(f.x, f.y);
+  }
+
+  /** One of the short co-op phrases. */
+  sayToFriend(i: number): void {
+    this.coop.say(i);
+  }
+
+  private addEnemy(kind: EnemyKind, x: number, y: number, netId = 'd' + nextNetId++): Enemy {
     const enemy = new Enemy(this, x, y, kind);
-    enemy.on('shoot', (sx: number, sy: number, angle: number, speed: number, damage: number, color: number) =>
-      this.enemyShoot(sx, sy, angle, speed, damage, color),
-    );
-    enemy.on('slam', (sx: number, sy: number, radius: number, delay: number, damage: number) =>
-      this.enemySlam(enemy, sx, sy, radius, delay, damage),
-    );
+    enemy.netId = netId;
+    enemy.on('shoot', (sx: number, sy: number, angle: number, speed: number, damage: number, color: number) => {
+      this.enemyShoot(sx, sy, angle, speed, damage, color);
+      if (enemy.shared) this.coop.sendShoot(sx, sy, angle, speed, damage, color);
+    });
+    enemy.on('slam', (sx: number, sy: number, radius: number, delay: number, damage: number) => {
+      this.enemySlam(enemy, sx, sy, radius, delay, damage);
+      this.coop.sendSlam(enemy, sx, sy, radius, delay, damage);
+    });
     enemy.on('blink', (bx: number, by: number) => {
-      this.colorSparks.setParticleTint(0xa040e0);
-      this.colorSparks.explode(16, bx, by);
-      sound.sfx('blink');
+      this.blinkAt(bx, by);
+      this.coop.sendBlink(bx, by);
+    });
+    enemy.on('slowed', (ms: number) => {
+      if (enemy.remote && ms > 400) this.coop.sendSlow(enemy, ms);
     });
     enemy.on('summon', (sx: number, sy: number, count: number, kind: EnemyKind) => {
       for (let i = 0; i < count; i++) {
@@ -803,6 +866,7 @@ export class WorldScene extends Phaser.Scene {
   }
 
   private hitEnemy(enemy: Enemy, damage: number, fromX: number, fromY: number, opts?: HitOptions): void {
+    if (enemy.remote) this.coop.sendHit(enemy, damage, fromX, fromY, opts);
     const killed = enemy.takeHit(damage, fromX, fromY, opts);
     if (enemy.kind !== 'dummy') {
       const top = enemy.y - enemy.displayHeight / 2 - 2;
@@ -812,15 +876,20 @@ export class WorldScene extends Phaser.Scene {
     sound.sfx(killed ? 'kill' : 'hit');
     this.hitSparks.explode(5, enemy.x, enemy.y);
     if (!killed) return;
+    this.coop.sendKill(enemy, opts?.friendSource);
+    this.killRewards(enemy, opts?.source ?? 'sword', true);
+  }
 
+  /** XP, loot and story. story = false: we only helped a friend with their own boss. */
+  private killRewards(enemy: Enemy, source: string, story: boolean): void {
     if (enemy.kind !== 'dummy') {
-      memory.bump('kills', opts?.source ?? 'sword');
+      memory.bump('kills', source);
       this.gooSparks.setParticleTint(enemy.kind === 'goldslime' ? 0xffd860 : enemy.kind === 'slime' || enemy.kind === 'king' ? 0x4fc878 : 0xc8c4d0);
       this.gooSparks.explode(enemy.isBoss ? 40 : 12, enemy.x, enemy.y);
       if (enemy.xp > 0) this.giveXp(enemy.xp, enemy.x, enemy.y);
       this.dropLoot(enemy);
     }
-    for (const hooks of STORY_HOOKS) hooks.onEnemyKilled?.(this.api, enemy);
+    if (story) for (const hooks of STORY_HOOKS) hooks.onEnemyKilled?.(this.api, enemy);
   }
 
   /** Damage every enemy touched by the current sword swing (once per swing). */
@@ -1246,7 +1315,9 @@ You need to be level ${exit.minLevel}.`;
       }
       const spot = this.map.entries[faint.entry];
       this.player.revive(spot.x, spot.y);
-      for (const enemy of this.enemies) if (enemy.active && enemy.alive) enemy.respawn();
+      // a friend who is still fighting keeps the fight as it is
+      const goesOn = this.coop.here !== null && !this.coop.here.dead;
+      if (!goesOn) for (const enemy of this.enemies) if (enemy.active && enemy.alive && !enemy.remote) enemy.respawn();
       for (const shot of this.enemyShots.getChildren()) this.popShot(shot as Phaser.Physics.Arcade.Image);
       this.refresh();
       cam.fadeIn(900, 0, 0, 0);

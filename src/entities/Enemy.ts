@@ -1,7 +1,26 @@
 import Phaser from 'phaser';
 import { memory } from '../story/memory';
 import { worldScale } from '../systems/rebirth';
-import type { Player } from './Player';
+
+/** someone a monster can go for: you, or your friend in co-op */
+export interface Target {
+  x: number;
+  y: number;
+  dead: boolean;
+  busy: boolean;
+}
+
+/** co-op: what the friend's game says about one of its monsters */
+export interface RemoteState {
+  x: number;
+  y: number;
+  hp: number;
+  maxHp: number;
+  damage: number;
+  alive: boolean;
+  angry: boolean;
+  slowed: boolean;
+}
 
 /**
  * Every enemy of the game uses this class. What changes is its config below.
@@ -265,6 +284,8 @@ const CONFIG: Record<EnemyKind, EnemyConfig> = {
   },
 };
 
+export const isEnemyKind = (v: unknown): v is EnemyKind => typeof v === 'string' && Object.prototype.hasOwnProperty.call(CONFIG, v);
+
 const STUN_TIME = 220;
 
 /** these float or fly: their shadow is drawn a little below them */
@@ -274,10 +295,17 @@ const KNOCKBACK_SPEED = 130;
 export class Enemy extends Phaser.Physics.Arcade.Sprite {
   readonly kind: EnemyKind;
   readonly displayName: string;
-  readonly damage: number;
+  damage: number;
   readonly xp: number;
-  readonly maxHp: number;
+  maxHp: number;
   hp: number;
+  /** co-op: its name in the messages */
+  netId = '';
+  /** co-op: the friend's game moves it, ours only shows it */
+  remote = false;
+  private goal: RemoteState | null = null;
+  /** what it is in our own world, to be itself again when the friend leaves */
+  private self: { damage: number; maxHp: number } | null = null;
   /** id of the last player swing that hit this enemy */
   lastHitId = -1;
 
@@ -357,6 +385,85 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     return this.cfg.behavior === 'boss' || this.kind === 'king';
   }
 
+  /** Can be shared with a friend (straw targets and Cassius's duel are only yours). */
+  get shared(): boolean {
+    return this.cfg.behavior !== 'none' && this.cfg.behavior !== 'duelist';
+  }
+
+  get comesBack(): boolean {
+    return this.cfg.respawnTime > 0;
+  }
+
+  get angry(): boolean {
+    return this.enraged;
+  }
+
+  get slowed(): boolean {
+    return this.scene.time.now < this.slowUntil;
+  }
+
+  // ------------------------------------------------------ co-op
+
+  /** Hand this monster over to the friend's game, or take it back. */
+  setRemote(on: boolean): void {
+    if (this.remote === on) return;
+    this.remote = on;
+    this.goal = null;
+    if (on) {
+      this.self = { damage: this.damage, maxHp: this.maxHp };
+      if (this.alive) this.setVelocity(0, 0);
+      return;
+    }
+    if (this.self) {
+      this.hp = Math.max(1, Math.round((this.hp / this.maxHp) * this.self.maxHp));
+      this.damage = this.self.damage;
+      this.maxHp = this.self.maxHp;
+      this.self = null;
+    }
+    if (this.dead) this.comeBackLater();
+  }
+
+  setRemoteState(s: RemoteState): void {
+    this.goal = s;
+    this.damage = s.damage;
+    this.maxHp = s.maxHp;
+    this.hp = s.hp;
+    if (s.alive && this.dead) {
+      this.respawn();
+      this.hp = s.hp;
+      (this.body as Phaser.Physics.Arcade.Body).reset(s.x, s.y);
+    } else if (!s.alive && !this.dead) this.fall();
+    if (this.dead) return;
+    if (s.angry !== this.enraged) {
+      this.enraged = s.angry;
+      this.refreshTint();
+    }
+    if (s.slowed) {
+      if (!this.slowed) this.slow(400);
+      else this.slowUntil = Math.max(this.slowUntil, this.scene.time.now + 400);
+    }
+  }
+
+  /** It died in the friend's game. */
+  fall(): void {
+    if (this.dead) return;
+    this.hp = 0;
+    this.die();
+  }
+
+  /** Glide to where the friend's game says it is. */
+  private followGoal(delta: number): void {
+    const g = this.goal;
+    if (!g) return;
+    const far = Phaser.Math.Distance.Between(this.x, this.y, g.x, g.y);
+    const k = far > 80 ? 1 : 1 - Math.exp(-delta / 80);
+    const vx = g.x - this.x;
+    const vy = g.y - this.y;
+    this.setPosition(this.x + vx * k, this.y + vy * k);
+    this.setVelocity(0, 0);
+    if (this.cfg.walker) this.animateWalk(far > 1 ? vx * 10 : 0, far > 1 ? vy * 10 : 0);
+  }
+
   /** True when touching this enemy should hurt the player. */
   get dangerous(): boolean {
     return this.alive && this.damage > 0 && this.scene.time.now >= this.stunUntil;
@@ -367,7 +474,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.shadow.setPosition(this.x, this.flying ? bottom + 5 : bottom - 1).setDepth(this.y - 2);
   }
 
-  tick(delta: number, player: Player): void {
+  tick(delta: number, player: Target): void {
     if (!this.alive || this.cfg.behavior === 'none') return;
     const now = this.scene.time.now;
     this.placeShadow();
@@ -378,6 +485,10 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (this.slowUntil !== 0 && now >= this.slowUntil) {
       this.slowUntil = 0;
       this.refreshTint();
+    }
+    if (this.remote) {
+      this.followGoal(delta);
+      return;
     }
     if (now < this.stunUntil) return; // flying back after a hit
     if (now < this.actionUntil) {
@@ -420,14 +531,14 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
 
   // ------------------------------------------------------ behaviors
 
-  private chase(player: Player, slow: number): void {
+  private chase(player: Target, slow: number): void {
     const now = this.scene.time.now;
     const hop = this.cfg.hops ? 0.35 + 0.65 * Math.abs(Math.sin(now / 170)) : 1;
-    this.scene.physics.moveToObject(this, player, this.cfg.chaseSpeed * hop * slow);
+    this.scene.physics.moveTo(this, player.x, player.y, this.cfg.chaseSpeed * hop * slow);
   }
 
   /** the Golden Slime: away from you, sideways when a wall is in the way, and it gets tired now and then */
-  private flee(player: Player, slow: number): void {
+  private flee(player: Target, slow: number): void {
     const now = this.scene.time.now;
     const body = this.body as Phaser.Physics.Arcade.Body;
     let angle = Phaser.Math.Angle.Between(player.x, player.y, this.x, this.y);
@@ -440,7 +551,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   /** bats: fly at you in a wobbly line */
-  private flutter(player: Player, slow: number): void {
+  private flutter(player: Target, slow: number): void {
     const dir = new Phaser.Math.Vector2(player.x - this.x, player.y - this.y).normalize();
     const side = Math.sin((this.scene.time.now + this.wobble) / 140) * 0.9;
     dir.add(new Phaser.Math.Vector2(-dir.y * side, dir.x * side)).normalize();
@@ -449,7 +560,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   /** wisps: keep their distance and shoot */
-  private ranged(player: Player, dist: number, slow: number): void {
+  private ranged(player: Target, dist: number, slow: number): void {
     const shot = this.cfg.shot!;
     const dir = new Phaser.Math.Vector2(player.x - this.x, player.y - this.y).normalize();
     let move: Phaser.Math.Vector2;
@@ -465,7 +576,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
   }
 
   /** the golem: walks at you, slams the ground, calls bats when hurt */
-  private boss(player: Player, dist: number, slow: number): void {
+  private boss(player: Target, dist: number, slow: number): void {
     const now = this.scene.time.now;
     const slam = this.cfg.slam!;
     if (this.cfg.blink && now >= this.nextBlinkAt && dist > 50) {
@@ -488,17 +599,17 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       return;
     }
     const speed = this.cfg.chaseSpeed * (this.enraged ? 1.5 : 1) * slow;
-    this.scene.physics.moveToObject(this, player, speed);
+    this.scene.physics.moveTo(this, player.x, player.y, speed);
     this.tryShoot(player);
   }
 
   /** Cassius: runs at you with his sword and throws water bolts */
-  private duel(player: Player, dist: number, slow: number): void {
-    this.scene.physics.moveToObject(this, player, this.cfg.chaseSpeed * slow);
+  private duel(player: Target, dist: number, slow: number): void {
+    this.scene.physics.moveTo(this, player.x, player.y, this.cfg.chaseSpeed * slow);
     if (dist > 45) this.tryShoot(player);
   }
 
-  private tryShoot(player: Player): void {
+  private tryShoot(player: Target): void {
     const now = this.scene.time.now;
     const shot = this.cfg.shot;
     if (!shot || now < this.nextShotAt) return;
@@ -535,10 +646,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     this.setVelocity(this.wanderDir.x * speed, this.wanderDir.y * speed);
   }
 
-  private animateWalk(): void {
-    const body = this.body as Phaser.Physics.Arcade.Body;
-    const vx = body.velocity.x;
-    const vy = body.velocity.y;
+  private animateWalk(vx = this.body!.velocity.x, vy = this.body!.velocity.y): void {
     const key = this.cfg.texture;
     if (Math.abs(vx) < 2 && Math.abs(vy) < 2) {
       this.anims.play(`${key}-idle-down`, true);
@@ -556,6 +664,7 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     if (!this.alive || this.cfg.behavior === 'none') return;
     this.slowUntil = this.scene.time.now + duration;
     this.refreshTint();
+    this.emit('slowed', duration);
   }
 
   private refreshTint(): void {
@@ -573,6 +682,14 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
     opts: { knockback?: number; stun?: number } = {},
   ): boolean {
     if (!this.alive) return false;
+    if (this.remote) {
+      // only the flash: the friend's game counts the damage
+      this.setTintFill(0xffffff);
+      this.scene.time.delayedCall(90, () => {
+        if (this.active) this.refreshTint();
+      });
+      return false;
+    }
     this.hp -= damage;
 
     if (this.cfg.weight > 0) {
@@ -618,11 +735,14 @@ export class Enemy extends Phaser.Physics.Arcade.Sprite {
       duration: squish ? 260 : 500,
       onComplete: () => this.setVisible(false),
     });
-    if (this.cfg.respawnTime > 0) {
-      this.scene.time.delayedCall(this.cfg.respawnTime, () => {
-        if (this.active) this.respawn();
-      });
-    }
+    this.comeBackLater();
+  }
+
+  private comeBackLater(): void {
+    if (!this.comesBack || this.remote) return;
+    this.scene.time.delayedCall(this.cfg.respawnTime, () => {
+      if (this.active && this.dead && !this.remote) this.respawn();
+    });
   }
 
   /** Come back to life at home with full health (also used when the player faints). */

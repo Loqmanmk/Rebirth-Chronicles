@@ -23,7 +23,7 @@ It takes about 10 minutes, it's free, and you do it once.
 2. Choose a location near your players (for example `eur3 (europe-west)`), then click **Next**.
 3. Choose **Start in production mode**, then click **Create**.
 4. Open the **Rules** tab. Replace everything with the contents of [firestore.rules](firestore.rules), then click **Publish**.
-   These rules let each player read and write only their own save.
+   These rules let each player read and write only their own save, and open or join a co-op room.
 
 ## 4. Connect the game
 
@@ -45,6 +45,24 @@ The title screen now offers **Sign in with Google**.
 
 `.env.local` is not sent to GitHub (it is in `.gitignore`). These values are not passwords:
 they are visible in any published web game, and the database rules are what protect the saves.
+
+## 5. Turn on co-op for guests
+
+1. **Authentication > Sign-in method > Add new provider > Anonymous**: switch it to **Enable** and click **Save**.
+   Without this, only players signed in with Google can play together.
+2. If you published the database rules before co-op existed, do it again: **Firestore > Rules**, replace
+   everything with the contents of [firestore.rules](firestore.rules), then click **Publish**.
+
+## How co-op works
+
+- One player presses **O** and chooses **Invite a friend**; the other types the 6-digit code or opens the link.
+- The two games then talk directly to each other. Firebase only introduces them, so it stays inside the free plan.
+  Like in any direct connection, the two computers can see each other's internet address: play with people you know.
+- Each player keeps their own story, save, Homestead, clock and weather. In the Hall of Destiny you see each other, but each fights alone.
+- Some strict networks (schools, offices, a few phone networks) block direct connections. Another network usually works.
+- Closing or reloading the page ends the game together. Invite again with a new code.
+- Developers can test without the real project: run the Firebase emulator (auth on port 9099, Firestore on 8080)
+  and start the game with `VITE_FIREBASE_EMULATOR=1`.
 
 ## How saves work
 

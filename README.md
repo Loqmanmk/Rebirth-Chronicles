@@ -38,6 +38,7 @@ Without it the game works as guest only.
 - Fish (facing water, lava, the void or the sky) and cook (at a pot): E
 - Decorate (at your Homestead): B
 - Photo mode (free camera, poses, filters, saves a picture): V
+- Play with a friend (invite, join with a code): O, quick words while playing together: 6 to 0
 - Your pet (look after it, change companion, new name): P
 - Music on/off: M, sound effects on/off: N
 - World map: Tab
@@ -77,14 +78,14 @@ point of the story (with the right level, spells, guild and items). It is not in
 ### More to make the world alive (and to play with friends)
 
 - [x] Step 14 — Day and night, 4 seasons, weather (rain, storms, snow, fog), Winter Festival and Harvest Night (real calendar)
-- [x] Step 15 — 52 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
+- [x] Step 15 — 53 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
 - [x] Step 16 — Friendships with 17 people (T): chat, one gift a day, hearts and secrets; 8 side missions; wildflowers to pick
 - [x] Step 17 — Four pets to befriend (P): fox pup, baby slime, library owl, baby drake. They follow you, fight, grow, and each has a talent
 - [x] Step 18 — Fishing (12 fish in water, lava, the void and the sky) and cooking (6 recipes, meals that make you stronger for a while)
 - [x] Step 19 — Decorate your Homestead (B): 29 things to place, trophies of your victories, cosiness, and friends who visit
 - [x] Step 20 — Secrets: 3 hidden bosses with relics, the Golden Slime, 10 buried treasures with riddles; photo mode (V)
 - [x] Step 21 — Rebirth: after the story, the Door in the Abyss lets you be born again with one power kept (new game+)
-- [ ] Step 22 — Online co-op: play with a friend in the same world
+- [x] Step 22 — Online co-op for 2 (O): invite with a 6-digit code or a link, share the monsters, the XP and the loot. Setup: [ONLINE_SETUP.md](ONLINE_SETUP.md)
 
 ## Project structure
 
@@ -119,6 +120,9 @@ src/
   story/friends.ts     friendships, gifts and side missions
   systems/secrets.ts   legends, Golden Slime, buried treasures (story/secretHooks.ts wakes them)
   ui/PhotoMode.ts      photo mode
+  online/account.ts    Google sign-in, guests, online saves
+  online/coop.ts       co-op: rooms and the direct connection between two players
+  coop/                the friend in your world, shared monsters (ui/CoopPanel.ts is the menu)
   systems/rebirth.ts   new lives: powers kept, what is remembered, tougher monsters (scenes/RebirthScene.ts)
   systems/decor.ts     decorations, prices, cosiness (world/HomeDecor.ts places them, ui/DecorPanel.ts is the list)
   world/visitors.ts    friends who visit your Homestead

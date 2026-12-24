@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { LEVEL_NAMES, sound } from '../audio/sound';
 import { arrowEnabled, setArrowEnabled } from './ObjectiveMarker';
 import { setUse3D, use3D } from '../three/World3D';
+import { coop } from '../online/coop';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 
@@ -19,13 +20,14 @@ const CONTROLS = [
   ['Bag', 'I'],
   ['Journey: goals, friends, secrets', 'H'],
   ['Photo mode', 'V'],
+  ['Play with a friend / quick words', 'O / 6-0'],
   ['Stats', 'C'],
   ['World map', 'Tab'],
   ['Music / sounds on-off', 'M / N'],
   ['Pause menu', 'Esc'],
 ];
 
-type Item = 'resume' | 'progress' | 'music' | 'sfx' | 'arrow' | 'view' | 'controls' | 'title';
+type Item = 'resume' | 'progress' | 'coop' | 'music' | 'sfx' | 'arrow' | 'view' | 'controls' | 'title';
 
 /**
  * Esc: pause the game. Resume, volume levels, the list of controls,
@@ -36,9 +38,10 @@ export class PauseMenu {
   private container: Phaser.GameObjects.Container;
   private controls: Phaser.GameObjects.Container;
   private texts: Phaser.GameObjects.Text[] = [];
-  private items: Item[] = ['resume', 'progress', 'music', 'sfx', 'arrow', 'view', 'controls', 'title'];
+  private items: Item[] = ['resume', 'progress', 'coop', 'music', 'sfx', 'arrow', 'view', 'controls', 'title'];
   private selected = 0;
   private showingControls = false;
+  private still = false;
 
   constructor(
     private scene: Phaser.Scene,
@@ -57,7 +60,7 @@ export class PauseMenu {
       .setOrigin(0.5, 0);
     this.texts = this.items.map((_, i) => {
       const t = scene.add
-        .text(width / 2, (height - H) / 2 + 80 + i * 40, '', { fontFamily: FONT, fontSize: '19px', color: '#c8c8d4' })
+        .text(width / 2, (height - H) / 2 + 68 + i * 36, '', { fontFamily: FONT, fontSize: '19px', color: '#c8c8d4' })
         .setOrigin(0.5, 0)
         .setInteractive();
       t.on('pointerdown', () => {
@@ -87,7 +90,7 @@ export class PauseMenu {
       .text(width / 2, (height - cH) / 2 + 14, 'Controls', { fontFamily: FONT, fontSize: '22px', color: '#ffd860' })
       .setOrigin(0.5, 0);
     const rows = CONTROLS.flatMap(([what, key], i) => {
-      const y = (height - cH) / 2 + 50 + i * 25.5;
+      const y = (height - cH) / 2 + 50 + i * 24.4;
       return [
         scene.add.text((width - cW) / 2 + 30, y, what, { fontFamily: FONT, fontSize: '16px', color: '#fff4d6' }),
         scene.add
@@ -110,7 +113,10 @@ export class PauseMenu {
     this.showingControls = false;
     this.draw();
     this.container.setVisible(true);
-    this.scene.scene.pause('World');
+    // with a friend the world cannot stop: you only stand still (and nothing hurts you)
+    this.still = coop.connected;
+    if (this.still) this.scene.game.events.emit('player-busy', true);
+    else this.scene.scene.pause('World');
   }
 
   close(): void {
@@ -118,7 +124,12 @@ export class PauseMenu {
     this.open = false;
     this.container.setVisible(false);
     this.controls.setVisible(false);
-    this.scene.scene.resume('World');
+    this.goOn();
+  }
+
+  private goOn(): void {
+    if (this.still) this.scene.game.events.emit('player-busy', false);
+    else this.scene.scene.resume('World');
   }
 
   private label(item: Item): string {
@@ -127,6 +138,8 @@ export class PauseMenu {
         return 'Resume';
       case 'progress':
         return 'Achievements and daily quests';
+      case 'coop':
+        return coop.connected ? `Playing with ${coop.friend?.name}` : 'Play with a friend';
       case 'music':
         return `Music:  ◀ ${LEVEL_NAMES[sound.musicLevel]} ▶`;
       case 'sfx':
@@ -186,7 +199,7 @@ export class PauseMenu {
       setUse3D(!use3D());
       this.open = false;
       this.container.setVisible(false);
-      this.scene.scene.resume('World');
+      this.goOn();
       this.scene.game.events.emit('view-changed');
       return;
     } else return;
@@ -200,6 +213,10 @@ export class PauseMenu {
     else if (item === 'progress') {
       this.close();
       this.scene.game.events.emit('open-progress');
+    }
+    else if (item === 'coop') {
+      this.close();
+      this.scene.game.events.emit('open-coop');
     }
     else if (item === 'music') this.volume('music', sound.musicLevel >= 3 ? -3 : 1);
     else if (item === 'sfx') this.volume('sfx', sound.sfxLevel >= 3 ? -3 : 1);

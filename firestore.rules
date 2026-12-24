@@ -10,5 +10,26 @@ service cloud.firestore {
         && request.resource.data.save is string
         && request.resource.data.save.size() < 500000;
     }
+
+    // Co-op rooms, named with a 6-digit code: how two players find each other.
+    // You need the code to read a room (rooms cannot be listed), only one friend can answer,
+    // and the host deletes the room as soon as both are connected.
+    match /rooms/{code} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+        && code.matches('^[0-9]{6}$')
+        && request.resource.data.keys().hasOnly(['host', 'offer', 'created'])
+        && request.resource.data.host == request.auth.uid
+        && request.resource.data.offer is string
+        && request.resource.data.offer.size() < 20000
+        && request.resource.data.created == request.time;
+      allow update: if request.auth != null
+        && !('guest' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['guest', 'answer'])
+        && request.resource.data.guest == request.auth.uid
+        && request.resource.data.answer is string
+        && request.resource.data.answer.size() < 20000;
+      allow delete: if request.auth != null && resource.data.host == request.auth.uid;
+    }
   }
 }

@@ -9,6 +9,8 @@ export interface HitOptions {
   stun?: number;
   /** what made the hit: 'sword', a spell id or 'technique' (counted for the Trial of Destiny) */
   source?: string;
+  /** co-op: the friend made this hit, with this */
+  friendSource?: string;
 }
 
 /** The scene decides what "hitting a slime" means (damage, sparks...). */

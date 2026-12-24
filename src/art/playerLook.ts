@@ -62,16 +62,21 @@ export const LOOK_OPTIONS = {
   pants: TROUSERS.length,
 };
 
+/** A look that is safe to use, whatever was given (an old save, a message from a friend). */
+export function cleanLook(raw: unknown): Look {
+  const given = (typeof raw === 'object' && raw !== null ? raw : {}) as Partial<Look>;
+  const pick = (k: keyof Look) => {
+    const v = Number(given[k] ?? 0);
+    return Number.isInteger(v) && v >= 0 && v < LOOK_OPTIONS[k] ? v : 0;
+  };
+  return { hair: pick('hair'), hairColor: pick('hairColor'), skin: pick('skin'), outfit: pick('outfit'), pants: pick('pants') };
+}
+
 export function lookFromMemory(m: Memory): Look {
   const raw = m.get('look');
   if (typeof raw !== 'string') return { ...DEFAULT_LOOK };
   try {
-    const parsed = JSON.parse(raw) as Partial<Look>;
-    const pick = (k: keyof Look) => {
-      const v = Number(parsed[k] ?? 0);
-      return Number.isInteger(v) && v >= 0 && v < LOOK_OPTIONS[k] ? v : 0;
-    };
-    return { hair: pick('hair'), hairColor: pick('hairColor'), skin: pick('skin'), outfit: pick('outfit'), pants: pick('pants') };
+    return cleanLook(JSON.parse(raw));
   } catch {
     return { ...DEFAULT_LOOK };
   }
@@ -122,6 +127,19 @@ export function ensurePlayerLook(scene: Phaser.Scene, look: Look): void {
   redraw(scene, 'player_teen', look, 'teen');
   redraw(scene, 'player_adult', look, 'adult');
   redraw(scene, 'player_master', look, 'master');
+}
+
+let friendLook = '';
+
+/** The same for the friend of a co-op game ('friend', 'friend_teen'...). */
+export function ensureFriendLook(scene: Phaser.Scene, look: Look): void {
+  const id = JSON.stringify(look);
+  if (id === friendLook && scene.textures.exists('friend')) return;
+  friendLook = id;
+  redraw(scene, 'friend', look, 'child');
+  redraw(scene, 'friend_teen', look, 'teen');
+  redraw(scene, 'friend_adult', look, 'adult');
+  redraw(scene, 'friend_master', look, 'master');
 }
 
 /** Textures for the creator's live preview (a child and a grown-up). */

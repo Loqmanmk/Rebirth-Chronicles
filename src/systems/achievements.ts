@@ -56,6 +56,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'sky', name: 'Master of the Skies', desc: 'Defeat the Stormwyrm', value: flag('stormwyrmDefeated'), goal: 1, gold: 250, secret: true },
   { id: 'again', name: 'Good Morning, Again', desc: 'Be born again', value: (m) => lifeNumber(m) - 1, goal: 1, gold: 150, secret: true },
   { id: 'endings', name: 'Every Road', desc: 'See all three endings, over several lives', value: endingsSeen, goal: 3, gold: 400, secret: true },
+  { id: 'coop', name: 'Better Together', desc: 'Play with a friend (O)', value: (m) => (m.has('coopPlayed') ? 1 : 0), goal: 1, gold: 100 },
   // fighting
   { id: 'kills10', name: 'Brave', desc: 'Defeat 10 monsters', value: allKills, goal: 10, gold: 20 },
   { id: 'kills100', name: 'Veteran', desc: 'Defeat 100 monsters', value: allKills, goal: 100, gold: 80 },

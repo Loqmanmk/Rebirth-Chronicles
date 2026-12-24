@@ -52,6 +52,7 @@ let fb: Promise<{ app: FirebaseApp; auth: Auth; db: Firestore }> | null = null;
 let pending: SaveData | null | undefined; // undefined = nothing to send
 let uploadTimer: number | undefined;
 let lastUpload = 0;
+let emulated = false;
 
 export function account(): AccountInfo {
   return current;
@@ -64,7 +65,28 @@ function firebase() {
       return { app, auth: getAuth(app), db: getFirestore(app) };
     },
   );
+  // a pretend Firebase on this computer, to test co-op without touching the real one (see ONLINE_SETUP.md)
+  if (import.meta.env.DEV && env.VITE_FIREBASE_EMULATOR && !emulated) {
+    emulated = true;
+    fb = fb.then(async (f) => {
+      const [{ connectAuthEmulator }, { connectFirestoreEmulator }] = await Promise.all([import('firebase/auth'), import('firebase/firestore')]);
+      connectAuthEmulator(f.auth, 'http://127.0.0.1:9099', { disableWarnings: true });
+      connectFirestoreEmulator(f.db, '127.0.0.1', 8080);
+      return f;
+    });
+  }
   return fb;
+}
+
+/** Someone who may open or join a co-op room: the Google account, or a guest with an anonymous sign-in. */
+export async function onlinePlayer(): Promise<{ db: Firestore; uid: string }> {
+  const { auth, db } = await firebase();
+  await auth.authStateReady();
+  if (!auth.currentUser) {
+    const { signInAnonymously } = await import('firebase/auth');
+    await signInAnonymously(auth);
+  }
+  return { db, uid: auth.currentUser!.uid };
 }
 
 function remember(kind: AccountKind): void {
@@ -99,7 +121,7 @@ export async function initAccount(): Promise<AccountInfo> {
     try {
       const { auth } = await firebase();
       await auth.authStateReady();
-      if (auth.currentUser) return await enterGoogle(auth.currentUser);
+      if (auth.currentUser && !auth.currentUser.isAnonymous) return await enterGoogle(auth.currentUser);
     } catch (err) {
       console.warn('Could not restore the Google sign-in', err);
     }

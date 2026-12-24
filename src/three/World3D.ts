@@ -306,6 +306,8 @@ const WHITE = (() => {
 const STAGE_BODY: Record<string, { size: number; head: number }> = {
   player: { size: 0.74, head: 1.22 },
   player_teen: { size: 0.88, head: 1.1 },
+  friend: { size: 0.74, head: 1.22 },
+  friend_teen: { size: 0.88, head: 1.1 },
 };
 
 export class World3D {
@@ -766,6 +768,8 @@ export class World3D {
 
   private mirrorCharacter(obj: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image, isPlayer: boolean, dt: number): void {
     const key = obj.texture.key;
+    // the co-op friend: a hero too, but only a picture that follows the messages (src/coop/Friend.ts)
+    const isFriend = obj.getData('friend') === true;
     let m = this.own(obj, 'char') as CharMirror | undefined;
     if (m && m.key !== key) {
       // the hero grew up or changed their look
@@ -785,7 +789,7 @@ export class World3D {
         pants: st.palette.pants,
         size: body.size,
         headScale: body.head,
-        sword: isPlayer ? (key === 'player' ? 'wood' : 'steel') : undefined,
+        sword: isPlayer || isFriend ? (key === 'player' || key === 'friend' ? 'wood' : 'steel') : undefined,
       });
       if (isPlayer) addSilhouette(rig);
       this.scene.add(rig.root);
@@ -815,8 +819,8 @@ export class World3D {
     // the hero's sword swing
     rig.armR.userData.busy = false;
     rig.body.rotation.y = 0;
-    if (isPlayer) {
-      const p = this.link.player;
+    if (isPlayer || isFriend) {
+      const p = isPlayer ? this.link.player : { attackId: obj.getData('attackId') as number, dead: obj.getData('dead') as boolean, fishing: null };
       if (p.attackId !== m.lastAttack) {
         if (m.lastAttack !== -1) m.swing = 0.22;
         m.lastAttack = p.attackId;
@@ -829,7 +833,7 @@ export class World3D {
         rig.armR.rotation.x = -1.5;
         rig.body.rotation.y = 1.0 - ease * 2.0;
       }
-      this.drawRod(rig, p.fishing);
+      if (isPlayer) this.drawRod(rig, p.fishing);
       if (p.dead) {
         rig.root.rotation.x = -Math.PI / 2;
         rig.root.position.y = 0.25;
