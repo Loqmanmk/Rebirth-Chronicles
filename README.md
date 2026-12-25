@@ -88,6 +88,14 @@ point of the story (with the right level, spells, guild and items). It is not in
 - [x] Step 22 — Online co-op for 2 (O): invite with a 6-digit code or a link, share the monsters, the XP and the loot. Setup: [ONLINE_SETUP.md](ONLINE_SETUP.md)
 - [ ] Step 23 — Anime characters made in VRoid Studio (character creator, or Esc > Hero: Classic, Anime boy, Anime girl, Dragon fighter or Moon mage). Done: two boys and two girls. They can be chosen in the character creator (New Game or a mirror) and are kept in the save. They grow up with the story: child, teen and adult proportions from the same file. In co-op, friends see each other's anime hero. Sources to edit in VRoid Studio: `characters/*.vroid`; files the game loads: `public/characters/*.vrm`
 
+### The best version: a lobby, markets and weapons
+
+- [x] Step 24 — The lobby: before playing you see your hero, turn them 360°, change their clothes (4 outfits, 6 colours each), see today's quests, and press PLAY
+- [ ] Step 25 — Coins and diamonds from missions, daily quests and bosses, and the clothes market
+- [ ] Step 26 — The weapon market: more kinds of weapons, and changing weapon
+- [ ] Step 27 — Weapon levels: upgrade every weapon from level 1 to 2, 3 and more
+- [ ] Step 28 — New complete outfits made in VRoid Studio, sold in the market
+
 ## Project structure
 
 ```

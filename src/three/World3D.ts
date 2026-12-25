@@ -20,6 +20,7 @@ import { buildTerrain, tileColors } from './terrain3d';
 import { buildModel, hasModel, STATEFUL } from './buildings';
 import { buildMonster, type MonsterRig } from './monsters';
 import { Sky3D } from './sky3d';
+import type { Worn } from '../items/clothes';
 import { animeHero, animeOn, friendHero, type AnimeHero, type HeroId } from './animeHero';
 import { clockNow, hasSky } from '../systems/clock';
 import { memory } from '../story/memory';
@@ -154,6 +155,23 @@ let engine: Engine | null = null;
 export function takePicture(game: Phaser.Game, scene: THREE.Scene, camera: THREE.Camera, into: HTMLCanvasElement): void {
   engine ??= new Engine(game);
   engine.picture(scene, camera, into.width, into.height, into);
+}
+
+/** Draws a small scene on the whole screen, under the interface (the lobby). */
+export function drawStage(game: Phaser.Game, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void {
+  engine ??= new Engine(game);
+  const { w, h } = engine.fit();
+  engine.fade.style.opacity = '0';
+  engine.show(true);
+  if (Math.abs(camera.aspect - w / h) > 0.001) {
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  engine.renderer.render(scene, camera);
+}
+
+export function hideStage(): void {
+  engine?.show(false);
 }
 
 // ---------------------------------------------------------------- 2D art -> 3D textures
@@ -862,7 +880,7 @@ export class World3D {
       }
     }
     if (isPlayer || isFriend) {
-      const anime = isPlayer ? animeHero() : friendHero(obj.getData('hero') as HeroId);
+      const anime = isPlayer ? animeHero() : friendHero(obj.getData('hero') as HeroId, obj.getData('worn') as Worn | null);
       const pose = isPlayer ? (this.photo?.pose ?? 'none') : 'none';
       const worn = rig.root.userData.anime as AnimeHero | null | undefined;
       if (worn && (worn !== anime || worn.rig !== rig)) {

@@ -279,7 +279,8 @@ ${a.email ?? 'Google account'}` : a.kind === 'guest' ? 'Playing as a guest' : ''
     this.cameras.main.fadeOut(500, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       if (load) {
-        this.scene.start('World', { load: true });
+        // first the lobby: your hero, their clothes, and the Play button
+        this.scene.start('Lobby', { mode: 'continue' });
       } else {
         // choose who you will be, then the story begins
         this.scene.start('Creator', { mode: 'new' });

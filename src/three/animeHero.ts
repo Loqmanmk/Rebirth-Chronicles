@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
+import { outfitOf, wornBy, type Dye, type Worn } from '../items/clothes';
 import { memory } from '../story/memory';
 import { toon, type CharRig } from './models';
 
@@ -91,17 +92,17 @@ export function changeHero(d: number): void {
   keepHero(HEROES[(i + d + HEROES.length) % HEROES.length].id);
 }
 
-/** Heroes already asked for ('me:girl', 'friend:girl'...): null while downloading. */
+/** Heroes already asked for ('me:girl', 'friend:girl', 'me:clothes:girl2'...): null while downloading. */
 const loaded = new Map<string, AnimeHero | 'failed' | null>();
 
 /** A hero ready to wear, or null: classic, or still downloading (the simple hero is shown meanwhile). */
-function fetchHero(who: 'me' | 'friend', { id, file }: (typeof HEROES)[number]): AnimeHero | null {
+function fetchHero(who: string, { id, file }: (typeof HEROES)[number], part: 'all' | 'clothes' = 'all'): AnimeHero | null {
   if (!file) return null;
   // two players can choose the same hero: each one needs a body of their own
   const key = `${who}:${id}`;
   if (!loaded.has(key)) {
     loaded.set(key, null);
-    load(file).then(
+    load(id, file, part).then(
       (h) => loaded.set(key, h),
       (e) => {
         // the simple hero is kept, without trying again every frame
@@ -114,14 +115,29 @@ function fetchHero(who: 'me' | 'friend', { id, file }: (typeof HEROES)[number]):
   return hero === 'failed' ? null : (hero ?? null);
 }
 
+const byId = (id: HeroId) => HEROES.find((h) => h.id === id) ?? HEROES[0];
+
+/** The hero, dressed. Clothes of another hero: that hero's body, with this one's head on it. */
+function dressed(who: 'me' | 'friend', id: HeroId, worn: Worn | null): AnimeHero | null {
+  const hero = fetchHero(who, byId(id));
+  if (!hero || !worn) return hero;
+  const own = worn.set === id;
+  const other = own ? null : fetchHero(who + ':clothes', byId(worn.set), 'clothes');
+  // (still downloading, or no internet: they keep their own clothes meanwhile)
+  const shown = own || other ? worn : { set: id as Worn['set'], dye: 0 };
+  hero.dress(other, outfitOf(shown).dyes[shown.dye]);
+  return hero;
+}
+
 /** The anime hero chosen by the player. */
 export function animeHero(): AnimeHero | null {
-  return fetchHero('me', current());
+  const { id } = current();
+  return dressed('me', id, wornBy(memory, id));
 }
 
 /** The anime hero of the co-op friend. */
-export function friendHero(id: HeroId): AnimeHero | null {
-  return fetchHero('friend', HEROES.find((h) => h.id === id) ?? HEROES[0]);
+export function friendHero(id: HeroId, worn: Worn | null): AnimeHero | null {
+  return dressed('friend', id, worn);
 }
 
 export function heroId(): HeroId {
@@ -143,7 +159,7 @@ export function retryHeroes(): void {
   for (const [key, h] of loaded) if (h === 'failed') loaded.delete(key);
 }
 
-async function load(file: string): Promise<AnimeHero> {
+async function load(id: HeroId, file: string, part: 'all' | 'clothes'): Promise<AnimeHero> {
   const [{ GLTFLoader }, { VRMLoaderPlugin, VRMUtils }] = await Promise.all([
     import('three/examples/jsm/loaders/GLTFLoader.js'),
     import('@pixiv/three-vrm'),
@@ -153,8 +169,26 @@ async function load(file: string): Promise<AnimeHero> {
   const gltf = await loader.loadAsync(import.meta.env.BASE_URL + file);
   const vrm = gltf.userData.vrm as VRM;
   VRMUtils.removeUnnecessaryVertices(gltf.scene);
-  return new AnimeHero(vrm, CLOTHES[HEROES.find((h) => h.file === file)?.id ?? 'classic'] ?? {});
+  return new AnimeHero(vrm, CLOTHES[id] ?? {}, part);
 }
+
+/** Changes the colours of the painted clothes on the graphics card (see Dye). */
+const DYE_CODE = /* glsl */ `
+#include <map_fragment>
+{
+  vec3 c = diffuseColor.rgb;
+  float top = max(max(c.r, c.g), c.b);
+  // golden trims keep their colour
+  float gold = smoothstep(0.42, 0.52, c.g / max(c.r, 0.001)) * step(c.g, c.r)
+    * (1.0 - smoothstep(0.32, 0.42, c.b / max(c.r, 0.001))) * step(0.03, top);
+  vec3 k = vec3(0.57735);
+  vec3 turned = c * cos(dye.x) + cross(k, c) * sin(dye.x) + k * dot(k, c) * (1.0 - cos(dye.x));
+  turned = max(turned, 0.0);
+  turned = mix(vec3(dot(turned, vec3(0.3, 0.59, 0.11))), turned, dye.y);
+  turned = pow(turned, vec3(dye.z)) * dyeTint;
+  diffuseColor.rgb = mix(turned, c, gold);
+}
+`;
 
 export class AnimeHero {
   /** the simple hero it is dressed on */
@@ -162,6 +196,10 @@ export class AnimeHero {
   private sword: THREE.Object3D | null = null;
   /** stands where the sword was: the game shows and hides it, the real sword follows */
   private swordSpot = new THREE.Group();
+  /** wearing another hero's clothes: that hero without a head, moving exactly like this one */
+  private outfit: AnimeHero | null = null;
+  private paint = { dye: { value: new THREE.Vector3(0, 1, 1) }, dyeTint: { value: new THREE.Color(1, 1, 1) } };
+  private dyed: Dye | null = null;
   private last = new THREE.Vector3();
   private down = new THREE.Quaternion();
   private axisZ = new THREE.Vector3(0, 0, 1);
@@ -176,6 +214,7 @@ export class AnimeHero {
   constructor(
     private vrm: VRM,
     private clothes: Clothes,
+    part: 'all' | 'clothes' = 'all',
   ) {
     // the hair falls back into place faster, the coat flies less
     vrm.springBoneManager?.joints.forEach((j) => {
@@ -196,7 +235,18 @@ export class AnimeHero {
     vrm.scene.traverse((o) => {
       if (o instanceof THREE.SkinnedMesh) skins.push(o);
     });
+    if (part === 'clothes') {
+      // only the body is needed: no hair to move
+      const springs = vrm.springBoneManager;
+      for (const j of [...(springs?.joints ?? [])]) if (j.bone.name.includes('Hair')) springs!.deleteJoint(j);
+    }
     for (const s of skins) {
+      s.userData.clothes = [s.material].flat().some((m) => /CLOTH|Body_00_SKIN/.test(m.name));
+      if (part === 'clothes' && !s.userData.clothes) {
+        s.removeFromParent();
+        s.geometry.dispose();
+        continue;
+      }
       if (clothes.tights && [s.material].flat().some((m) => m.name.includes('Body_00_SKIN'))) this.paintLegs(s, clothes.tights);
       s.castShadow = true;
       // its size changes with the pose: always draw it
@@ -216,6 +266,14 @@ export class AnimeHero {
             depthWrite: old.depthWrite,
             vertexColors: s.geometry.hasAttribute('color'),
           });
+          if (old.name.includes('CLOTH')) {
+            mat.onBeforeCompile = (shader) => {
+              Object.assign(shader.uniforms, this.paint);
+              shader.fragmentShader =
+                'uniform vec3 dye;\nuniform vec3 dyeTint;\n' + shader.fragmentShader.replace('#include <map_fragment>', DYE_CODE);
+            };
+            mat.customProgramCacheKey = () => 'dyed clothes';
+          }
           painted.set(old, mat);
           old.dispose();
         }
@@ -270,10 +328,43 @@ export class AnimeHero {
     });
   }
 
+  /** Puts clothes on: another hero's (null: their own), in a colour. Cheap when nothing changed. */
+  dress(outfit: AnimeHero | null, dye: Dye): void {
+    if (outfit !== this.outfit) {
+      this.outfit?.vrm.scene.removeFromParent();
+      this.outfit = outfit;
+      this.vrm.scene.traverse((o) => {
+        if (o.userData.clothes === true) o.visible = outfit === null;
+      });
+      this.dyed = null;
+      if (this.rig && outfit) this.putOn(outfit, this.rig);
+    }
+    if (dye === this.dyed) return;
+    this.dyed = dye;
+    const { paint } = outfit ?? this;
+    paint.dye.value.set(((dye.hue ?? 0) * Math.PI) / 180, dye.sat ?? 1, dye.gamma ?? 1);
+    paint.dyeTint.value.set(dye.tint ?? '#ffffff');
+  }
+
+  private putOn(outfit: AnimeHero, rig: CharRig): void {
+    outfit.grow(this.age);
+    rig.body.add(outfit.vrm.scene);
+    // the violet outline is shown (or not) like the hero's own
+    let outline = true;
+    this.vrm.scene.traverse((o) => {
+      if (o.name === 'silhouette') outline = o.visible;
+    });
+    outfit.vrm.scene.traverse((o) => {
+      if (o.name === 'silhouette') o.visible = outline;
+    });
+    outfit.vrm.springBoneManager?.reset();
+  }
+
   /** Take the place of the simple hero. */
   wear(rig: CharRig, age: HeroAge): void {
     // (off the old body first: everything still on the simple hero gets hidden)
     this.vrm.scene.removeFromParent();
+    this.outfit?.vrm.scene.removeFromParent();
     this.grow(age);
     this.sword?.removeFromParent();
     this.rig = rig;
@@ -282,6 +373,7 @@ export class AnimeHero {
       if (o instanceof THREE.Mesh && !this.inSword(o)) o.visible = false;
     });
     rig.body.add(this.vrm.scene);
+    if (this.outfit) this.putOn(this.outfit, rig);
     if (this.sword) {
       rig.armR.add(this.swordSpot);
       this.grip.add(this.sword);
@@ -296,6 +388,7 @@ export class AnimeHero {
     this.sword?.removeFromParent();
     this.sword = null;
     this.vrm.scene.removeFromParent();
+    this.outfit?.vrm.scene.removeFromParent();
     this.rig = null;
   }
 
@@ -309,7 +402,13 @@ export class AnimeHero {
     const rig = this.rig;
     if (!rig) return;
     if (this.sword) this.sword.visible = this.swordSpot.visible;
+    const holding = this.sword?.visible === true;
+    const { clothes } = this.outfit ?? this;
+    this.move(rig, clothes, holding, walk, walking, pose, dt, t);
+    this.outfit?.move(rig, clothes, holding, walk, walking, pose, dt, t);
+  }
 
+  private move(rig: CharRig, clothes: Clothes, holding: boolean, walk: number, walking: boolean, pose: string, dt: number, t: number): void {
     const busy = rig.armR.userData.busy === true;
     const sitting = pose === 'sit';
     // arms and legs follow the simple hero
@@ -317,14 +416,14 @@ export class AnimeHero {
     this.copy('rightUpperArm', rig.armR, ARM_DOWN);
     this.copy('leftUpperLeg', rig.legL, 0);
     this.copy('rightUpperLeg', rig.legR, 0);
-    if (walking && this.clothes.tights) {
+    if (walking && clothes.tights) {
       for (const side of ['left', 'right'] as const) this.bone(`${side}UpperLeg`)?.quaternion.slerp(STRAIGHT, 0.4);
     }
     // knees bend while the leg comes forward
     const knee = (forward: number) => (sitting ? 0.12 : walking ? 0.12 + 0.95 * Math.max(0, forward) : 0.02);
     this.turn('leftLowerLeg', knee(-Math.cos(walk)), 0, 0);
     this.turn('rightLowerLeg', knee(Math.cos(walk)), 0, 0);
-    const kneeling = sitting && this.clothes.kneels;
+    const kneeling = sitting && clothes.kneels;
     if (kneeling) {
       rig.body.position.y = -0.5 * AGES[this.age].leg;
       for (const side of ['left', 'right'] as const) {
@@ -345,7 +444,7 @@ export class AnimeHero {
     this.turn('head', walking ? -0.05 : Math.sin(t * 0.9) * 0.02, walking ? 0 : Math.sin(t * 0.5) * 0.09, rig.head.rotation.z);
 
     // hands: the right one holds the sword
-    const grip = this.sword?.visible ? 1.25 : 0.3;
+    const grip = holding ? 1.25 : 0.3;
     for (const f of ['Index', 'Middle', 'Ring', 'Little'] as const) {
       for (const part of ['Proximal', 'Intermediate'] as const) {
         this.turn(`right${f}${part}`, 0, 0, grip);

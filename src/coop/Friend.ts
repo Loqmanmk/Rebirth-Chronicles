@@ -58,7 +58,7 @@ export class Friend {
     this.y = y;
     this.sprite = scene.add.sprite(x, y, 'friend', 'down0');
     // the 3D view reads these to choose the hero, swing the sword and lie down
-    this.sprite.setData({ friend: true, hero: info.hero, attackId: 0, dead: false });
+    this.sprite.setData({ friend: true, hero: info.hero, worn: info.worn, attackId: 0, dead: false });
     this.shadow = scene.add.image(x, y, 'shadow');
     this.label = scene.add
       .text(x, y, info.name, { fontFamily: 'Georgia, serif', fontSize: '8px', color: '#9fe8ff', stroke: '#1a1420', strokeThickness: 2 })

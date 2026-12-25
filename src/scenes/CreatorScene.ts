@@ -18,9 +18,7 @@ import { HAIR_STYLES } from '../art/textures';
 import { animeOn, changeHero, heroChoice, heroFailed, keepHero, retryHeroes, type HeroAge } from '../three/animeHero';
 import { HeroPortrait } from '../three/heroPortrait';
 import { use3D } from '../three/World3D';
-import { INTRO_CARDS } from '../story/chapter1';
 import { memory } from '../story/memory';
-import { lifeNumber, rebirthCards } from '../systems/rebirth';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 const MAX_NAME = 12;
@@ -306,8 +304,8 @@ export class CreatorScene extends Phaser.Scene {
     this.cameras.main.fadeOut(400, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       if (this.data_.mode === 'new') {
-        // a new life starts with the story of how the old one ended
-        this.scene.start('Cutscene', { cards: lifeNumber(memory) > 1 ? rebirthCards(memory) : INTRO_CARDS, next: { key: 'World', data: { load: false } } });
+        // the lobby comes next, then the story
+        this.scene.start('Lobby', { mode: 'new' });
         return;
       }
       // back to the world, with the new look
@@ -383,7 +381,7 @@ export class CreatorScene extends Phaser.Scene {
     this.caption.setY(ready ? 470 : 255);
     this.caption.setText(
       ready
-        ? (this.data_.age ? '' : this.portrait!.age === 'child' ? 'Now  ·  ' : 'Grown up  ·  ') + 'Own hair and clothes'
+        ? (this.data_.age ? '' : this.portrait!.age === 'child' ? 'Now  ·  ' : 'Grown up  ·  ') + (this.data_.mode === 'new' ? 'Choose the clothes on the next page' : 'Change clothes in the lobby')
         : heroFailed()
           ? 'This hero could not be downloaded.\nCheck your internet, or choose Classic.'
           : 'The hero is on the way...',

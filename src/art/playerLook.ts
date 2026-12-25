@@ -93,7 +93,7 @@ export function heroName(m: Memory): string {
 }
 
 /** Colours of the hero at each life stage (the outfit darkens a little with age, the hair greys at the end). */
-function palette(look: Look, stage: 'child' | 'teen' | 'adult' | 'master') {
+export function palette(look: Look, stage: 'child' | 'teen' | 'adult' | 'master') {
   const hair = HAIR_COLORS[look.hairColor].color;
   const outfit = OUTFITS[look.outfit].color;
   return {
