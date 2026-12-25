@@ -15,7 +15,7 @@ import {
   type Look,
 } from '../art/playerLook';
 import { HAIR_STYLES } from '../art/textures';
-import { animeOn, changeHero, heroChoice, heroFailed, keepHero, retryHeroes } from '../three/animeHero';
+import { animeOn, changeHero, heroChoice, heroFailed, keepHero, retryHeroes, type HeroAge } from '../three/animeHero';
 import { HeroPortrait } from '../three/heroPortrait';
 import { use3D } from '../three/World3D';
 import { INTRO_CARDS } from '../story/chapter1';
@@ -31,6 +31,8 @@ const PORTRAIT = { w: 320, h: 390 };
 export interface CreatorData {
   /** 'new': a new game (then the story starts) · 'mirror': changing your look in the world */
   mode: 'new' | 'mirror';
+  /** at a mirror: how old the hero is now */
+  age?: HeroAge;
 }
 
 type Row = 'name' | 'hero' | keyof Look | 'random' | 'done';
@@ -367,7 +369,12 @@ export class CreatorScene extends Phaser.Scene {
     const anime = use3D() && animeOn();
     this.classic.setVisible(!anime);
     this.frame.setVisible(anime);
-    if (anime) this.portrait ??= new HeroPortrait(this.game, (this.textures.get('hero_portrait') as Phaser.Textures.CanvasTexture).canvas);
+    if (anime) this.portrait ??= new HeroPortrait(
+      this.game,
+      (this.textures.get('hero_portrait') as Phaser.Textures.CanvasTexture).canvas,
+      // a new life: the child you start as, then the grown-up you will become
+      this.data_.age ? [this.data_.age] : ['child', 'adult'],
+    );
     const ready = this.portrait?.draw(dt) ?? false;
     if (ready) (this.textures.get('hero_portrait') as Phaser.Textures.CanvasTexture).refresh();
     this.picture.setVisible(ready);
@@ -376,7 +383,7 @@ export class CreatorScene extends Phaser.Scene {
     this.caption.setY(ready ? 470 : 255);
     this.caption.setText(
       ready
-        ? 'This hero has their own hair and clothes'
+        ? (this.data_.age ? '' : this.portrait!.age === 'child' ? 'Now  ·  ' : 'Grown up  ·  ') + 'Own hair and clothes'
         : heroFailed()
           ? 'This hero could not be downloaded.\nCheck your internet, or choose Classic.'
           : 'The hero is on the way...',

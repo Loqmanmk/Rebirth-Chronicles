@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { Unsubscribe } from 'firebase/firestore';
 import { cleanLook, heroName, lookFromMemory, type Look } from '../art/playerLook';
 import { memory } from '../story/memory';
+import { cleanHero, heroId, type HeroId } from '../three/animeHero';
 import { onlineAvailable, onlinePlayer } from './account';
 
 /**
@@ -20,6 +21,8 @@ export type CoopStatus = 'off' | 'waiting' | 'joining' | 'on';
 export interface FriendInfo {
   name: string;
   look: Look;
+  /** classic, or one of the anime heroes */
+  hero: HeroId;
 }
 
 /** messages on the line: t says what it is */
@@ -173,9 +176,9 @@ class Coop extends Phaser.Events.EventEmitter {
     return q;
   }
 
-  /** tell the friend who you are (again, after the mirror) */
+  /** tell the friend who you are (again, after the mirror or a new hero) */
   introduce(): void {
-    this.send({ t: 'hello', v: VERSION, name: heroName(memory), look: { ...lookFromMemory(memory) } });
+    this.send({ t: 'hello', v: VERSION, name: heroName(memory), look: { ...lookFromMemory(memory) }, hero: heroId() });
   }
 
   // -------------------------------------------------------------- inside
@@ -243,7 +246,7 @@ class Coop extends Phaser.Events.EventEmitter {
       this.fail('You and your friend have different versions of the game. Reload the page on both sides.');
       return;
     }
-    this.friend = { name: cleanName(m.name), look: cleanLook(m.look) };
+    this.friend = { name: cleanName(m.name), look: cleanLook(m.look), hero: cleanHero(m.hero) };
     if (this.connected) {
       this.emit('look');
       return;

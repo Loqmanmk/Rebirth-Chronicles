@@ -86,7 +86,7 @@ point of the story (with the right level, spells, guild and items). It is not in
 - [x] Step 20 — Secrets: 3 hidden bosses with relics, the Golden Slime, 10 buried treasures with riddles; photo mode (V)
 - [x] Step 21 — Rebirth: after the story, the Door in the Abyss lets you be born again with one power kept (new game+)
 - [x] Step 22 — Online co-op for 2 (O): invite with a 6-digit code or a link, share the monsters, the XP and the loot. Setup: [ONLINE_SETUP.md](ONLINE_SETUP.md)
-- [ ] Step 23 — Anime characters made in VRoid Studio (character creator, or Esc > Hero: Classic, Anime boy or Anime girl). Done: the boy and the girl. They can be chosen in the character creator (New Game or a mirror) and are kept in the save. Next: child versions, more looks, anime heroes in co-op. Sources to edit in VRoid Studio: `characters/*.vroid`; files the game loads: `public/characters/*.vrm`
+- [ ] Step 23 — Anime characters made in VRoid Studio (character creator, or Esc > Hero: Classic, Anime boy, Anime girl, Dragon fighter or Moon mage). Done: two boys and two girls. They can be chosen in the character creator (New Game or a mirror) and are kept in the save. They grow up with the story: child, teen and adult proportions from the same file. In co-op, friends see each other's anime hero. Sources to edit in VRoid Studio: `characters/*.vroid`; files the game loads: `public/characters/*.vrm`
 
 ## Project structure
 

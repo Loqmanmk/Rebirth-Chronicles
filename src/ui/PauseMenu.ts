@@ -39,6 +39,7 @@ export class PauseMenu {
   private container: Phaser.GameObjects.Container;
   private controls: Phaser.GameObjects.Container;
   private texts: Phaser.GameObjects.Text[] = [];
+  private heroTimer = 0;
   private items: Item[] = ['resume', 'progress', 'coop', 'music', 'sfx', 'arrow', 'view', 'hero', 'controls', 'title'];
   private selected = 0;
   private showingControls = false;
@@ -200,6 +201,9 @@ export class PauseMenu {
     else if (item === 'hero') {
       if (!use3D()) return;
       changeHero(d);
+      // tell the co-op friend, once the choice is made
+      window.clearTimeout(this.heroTimer);
+      this.heroTimer = window.setTimeout(() => coop.introduce(), 800);
     } else if (item === 'view') {
       // switching the view reloads the map from the save
       setUse3D(!use3D());

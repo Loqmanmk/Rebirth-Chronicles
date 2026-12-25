@@ -17,13 +17,38 @@ export const HEROES = [
   { id: 'classic', name: 'Classic', file: '' },
   { id: 'boy', name: 'Anime boy', file: 'characters/hero-boy.vrm' },
   { id: 'girl', name: 'Anime girl', file: 'characters/hero-girl.vrm' },
+  { id: 'boy2', name: 'Dragon fighter', file: 'characters/hero-boy2.vrm' },
+  { id: 'girl2', name: 'Moon mage', file: 'characters/hero-girl2.vrm' },
 ] as const;
-type HeroId = (typeof HEROES)[number]['id'];
+export type HeroId = (typeof HEROES)[number]['id'];
+
+/** How the clothes of a hero change the way they move. */
+interface Clothes {
+  /** kneels (short coat or dress) instead of sitting legs forward */
+  kneels?: boolean;
+  /** wide dress: smaller steps, and tights of this colour under it */
+  tights?: string;
+}
+const CLOTHES: Partial<Record<HeroId, Clothes>> = {
+  girl: { kneels: true },
+  girl2: { kneels: true, tights: '#4a3a72' },
+};
 
 const KEY = 'rebirth-anime-hero';
 /** from the T-pose of the model to arms hanging down */
 const ARM_DOWN = 1.27;
-const HEAD = 1.14;
+const STRAIGHT = new THREE.Quaternion();
+
+/**
+ * The same model at every age: a child has a bigger head, shorter legs and arms, and a flat chest.
+ * (The whole body is also made smaller with the simple hero, see STAGE_BODY in World3D.)
+ */
+export type HeroAge = 'child' | 'teen' | 'adult';
+const AGES: Record<HeroAge, { head: number; leg: number; arm: number; bust: number }> = {
+  child: { head: 1.62, leg: 0.76, arm: 0.84, bust: 0.3 },
+  teen: { head: 1.32, leg: 0.9, arm: 0.94, bust: 0.6 },
+  adult: { head: 1.14, leg: 1, arm: 1, bust: 1 },
+};
 
 /** the last choice on this device: for a new game, and for saves older than this choice */
 let last: HeroId = 'classic';
@@ -66,36 +91,56 @@ export function changeHero(d: number): void {
   keepHero(HEROES[(i + d + HEROES.length) % HEROES.length].id);
 }
 
-/** Heroes already asked for: null while downloading. */
-const loaded = new Map<HeroId, AnimeHero | 'failed' | null>();
+/** Heroes already asked for ('me:girl', 'friend:girl'...): null while downloading. */
+const loaded = new Map<string, AnimeHero | 'failed' | null>();
 
-/** The chosen anime hero, or null: classic chosen, or still downloading (the simple hero is shown meanwhile). */
-export function animeHero(): AnimeHero | null {
-  const { id, file } = current();
+/** A hero ready to wear, or null: classic, or still downloading (the simple hero is shown meanwhile). */
+function fetchHero(who: 'me' | 'friend', { id, file }: (typeof HEROES)[number]): AnimeHero | null {
   if (!file) return null;
-  if (!loaded.has(id)) {
-    loaded.set(id, null);
+  // two players can choose the same hero: each one needs a body of their own
+  const key = `${who}:${id}`;
+  if (!loaded.has(key)) {
+    loaded.set(key, null);
     load(file).then(
-      (h) => loaded.set(id, h),
+      (h) => loaded.set(key, h),
       (e) => {
         // the simple hero is kept, without trying again every frame
-        loaded.set(id, 'failed');
+        loaded.set(key, 'failed');
         console.warn('The anime hero could not be loaded', e);
       },
     );
   }
-  const hero = loaded.get(id);
+  const hero = loaded.get(key);
   return hero === 'failed' ? null : (hero ?? null);
+}
+
+/** The anime hero chosen by the player. */
+export function animeHero(): AnimeHero | null {
+  return fetchHero('me', current());
+}
+
+/** The anime hero of the co-op friend. */
+export function friendHero(id: HeroId): AnimeHero | null {
+  return fetchHero('friend', HEROES.find((h) => h.id === id) ?? HEROES[0]);
+}
+
+export function heroId(): HeroId {
+  return current().id;
+}
+
+/** A hero that exists, whatever the friend's game sent (an older version sends nothing). */
+export function cleanHero(raw: unknown): HeroId {
+  return HEROES.find((h) => h.id === raw)?.id ?? 'classic';
 }
 
 /** The download of the chosen hero did not work (no internet...). */
 export function heroFailed(): boolean {
-  return loaded.get(current().id) === 'failed';
+  return loaded.get('me:' + current().id) === 'failed';
 }
 
 /** Forget failed downloads, to try them once more. */
 export function retryHeroes(): void {
-  for (const [id, h] of loaded) if (h === 'failed') loaded.delete(id);
+  for (const [key, h] of loaded) if (h === 'failed') loaded.delete(key);
 }
 
 async function load(file: string): Promise<AnimeHero> {
@@ -108,7 +153,7 @@ async function load(file: string): Promise<AnimeHero> {
   const gltf = await loader.loadAsync(import.meta.env.BASE_URL + file);
   const vrm = gltf.userData.vrm as VRM;
   VRMUtils.removeUnnecessaryVertices(gltf.scene);
-  return new AnimeHero(vrm, file.includes('girl'));
+  return new AnimeHero(vrm, CLOTHES[HEROES.find((h) => h.file === file)?.id ?? 'classic'] ?? {});
 }
 
 export class AnimeHero {
@@ -122,11 +167,15 @@ export class AnimeHero {
   private axisZ = new THREE.Vector3(0, 0, 1);
 
   private pose = 'none';
+  private age: HeroAge = 'adult';
+  /** from the hips to the ground */
+  private legs = 0;
+  /** in the right hand, turned like the simple hero's hand */
+  private grip = new THREE.Group();
 
-  /** `kneels`: kneels (in a short coat) instead of sitting legs forward */
   constructor(
     private vrm: VRM,
-    private kneels: boolean,
+    private clothes: Clothes,
   ) {
     // the hair falls back into place faster, the coat flies less
     vrm.springBoneManager?.joints.forEach((j) => {
@@ -137,7 +186,10 @@ export class AnimeHero {
     const height = this.bone('head')!.getWorldPosition(new THREE.Vector3()).y;
     // a little taller than the round villagers, with a slightly bigger head: easier to see from far
     vrm.scene.scale.setScalar(1.62 / height);
-    vrm.humanoid.getRawBoneNode('head')!.scale.setScalar(HEAD);
+    this.legs = (this.bone('leftUpperLeg')!.getWorldPosition(new THREE.Vector3()).y * 1.62) / height;
+    const hand = this.raw('rightHand')!;
+    hand.getWorldQuaternion(this.grip.quaternion).invert();
+    hand.add(this.grip);
     const ghost = new THREE.MeshBasicMaterial({ color: 0x8a6ad8, depthFunc: THREE.GreaterDepth, depthWrite: false });
     const painted = new Map<THREE.Material, THREE.Material>();
     const skins: THREE.SkinnedMesh[] = [];
@@ -145,6 +197,7 @@ export class AnimeHero {
       if (o instanceof THREE.SkinnedMesh) skins.push(o);
     });
     for (const s of skins) {
+      if (clothes.tights && [s.material].flat().some((m) => m.name.includes('Body_00_SKIN'))) this.paintLegs(s, clothes.tights);
       s.castShadow = true;
       // its size changes with the pose: always draw it
       s.frustumCulled = false;
@@ -161,6 +214,7 @@ export class AnimeHero {
             transparent: old.transparent,
             alphaTest: old.alphaTest,
             depthWrite: old.depthWrite,
+            vertexColors: s.geometry.hasAttribute('color'),
           });
           painted.set(old, mat);
           old.dispose();
@@ -179,12 +233,48 @@ export class AnimeHero {
     }
   }
 
+  /** Tights: colours the skin that follows the leg bones. */
+  private paintLegs(skin: THREE.SkinnedMesh, tights: string): void {
+    const { skinIndex, skinWeight, position } = skin.geometry.attributes;
+    const legs = new Set(skin.skeleton.bones.flatMap((b, i) => (/_(UpperLeg|LowerLeg|Foot|ToeBase)$/.test(b.name) ? [i] : [])));
+    const colour = new THREE.Color(tights);
+    const colours = new Float32Array(position.count * 3).fill(1);
+    for (let v = 0; v < position.count; v++) {
+      let onLeg = 0;
+      for (let k = 0; k < 4; k++) if (legs.has(skinIndex.getComponent(v, k))) onLeg += skinWeight.getComponent(v, k);
+      if (onLeg > 0.3) colour.toArray(colours, v * 3);
+    }
+    skin.geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  }
+
   private bone(name: VRMHumanBoneName): THREE.Object3D | null {
     return this.vrm.humanoid.getNormalizedBoneNode(name);
   }
 
+  /** The bone that really moves the model (the others are a tidy copy to pose it). */
+  private raw(name: VRMHumanBoneName): THREE.Object3D | null {
+    return this.vrm.humanoid.getRawBoneNode(name);
+  }
+
+  /** Gives the body the proportions of an age. */
+  private grow(age: HeroAge): void {
+    this.age = age;
+    const a = AGES[age];
+    this.raw('head')!.scale.setScalar(a.head);
+    for (const side of ['left', 'right'] as const) {
+      this.raw(`${side}UpperLeg`)!.scale.setScalar(a.leg);
+      this.raw(`${side}UpperArm`)!.scale.setScalar(a.arm);
+    }
+    this.vrm.scene.traverse((o) => {
+      if (/^J_Sec_[LR]_Bust1$/.test(o.name)) o.scale.setScalar(a.bust);
+    });
+  }
+
   /** Take the place of the simple hero. */
-  wear(rig: CharRig): void {
+  wear(rig: CharRig, age: HeroAge): void {
+    // (off the old body first: everything still on the simple hero gets hidden)
+    this.vrm.scene.removeFromParent();
+    this.grow(age);
     this.sword?.removeFromParent();
     this.rig = rig;
     this.sword = rig.armR.children.find((c) => c instanceof THREE.Group) ?? null;
@@ -194,7 +284,7 @@ export class AnimeHero {
     rig.body.add(this.vrm.scene);
     if (this.sword) {
       rig.armR.add(this.swordSpot);
-      this.bone('rightHand')!.add(this.sword);
+      this.grip.add(this.sword);
       this.sword.position.set(-0.07, -0.03, 0.02);
       this.sword.rotation.set(0, 0, -ARM_DOWN);
     }
@@ -227,18 +317,23 @@ export class AnimeHero {
     this.copy('rightUpperArm', rig.armR, ARM_DOWN);
     this.copy('leftUpperLeg', rig.legL, 0);
     this.copy('rightUpperLeg', rig.legR, 0);
+    if (walking && this.clothes.tights) {
+      for (const side of ['left', 'right'] as const) this.bone(`${side}UpperLeg`)?.quaternion.slerp(STRAIGHT, 0.4);
+    }
     // knees bend while the leg comes forward
     const knee = (forward: number) => (sitting ? 0.12 : walking ? 0.12 + 0.95 * Math.max(0, forward) : 0.02);
     this.turn('leftLowerLeg', knee(-Math.cos(walk)), 0, 0);
     this.turn('rightLowerLeg', knee(Math.cos(walk)), 0, 0);
-    const kneeling = sitting && this.kneels;
+    const kneeling = sitting && this.clothes.kneels;
     if (kneeling) {
-      rig.body.position.y = -0.5;
+      rig.body.position.y = -0.5 * AGES[this.age].leg;
       for (const side of ['left', 'right'] as const) {
         this.turn(`${side}UpperLeg`, -0.08, 0, 0);
         this.turn(`${side}LowerLeg`, 1.62, 0, 0);
       }
     }
+    // shorter legs: the body comes down, so the feet stay on the ground
+    this.vrm.scene.position.y = sitting && !kneeling ? 0 : -this.legs * (1 - AGES[this.age].leg);
     for (const side of ['left', 'right'] as const) this.turn(`${side}Foot`, kneeling ? 0.9 : 0, 0, 0);
     const elbow = walking ? 0.55 : 0.18;
     this.turn('leftLowerArm', 0, -elbow, 0);

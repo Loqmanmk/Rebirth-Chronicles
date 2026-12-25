@@ -1139,7 +1139,8 @@ You need to be level ${exit.minLevel}.`;
   private openWardrobe(): void {
     this.player.busy = true;
     this.scene.sleep('UI');
-    this.scene.launch('Creator', { mode: 'mirror' });
+    const age = this.player.texture.key === 'player' ? 'child' : this.player.texture.key === 'player_teen' ? 'teen' : 'adult';
+    this.scene.launch('Creator', { mode: 'mirror', age });
     this.scene.pause();
   }
 

@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { ensureFriendLook } from '../art/playerLook';
 import type { FriendInfo } from '../online/coop';
 import { PETS } from '../story/pets';
+import { use3D } from '../three/World3D';
 import { STAGE_SKIN, stageForLevel } from '../systems/progression';
 
 const LABEL_DEPTH = 9000;
@@ -56,8 +57,8 @@ export class Friend {
     this.x = x;
     this.y = y;
     this.sprite = scene.add.sprite(x, y, 'friend', 'down0');
-    // the 3D view reads these to swing the sword and lie down
-    this.sprite.setData({ friend: true, attackId: 0, dead: false });
+    // the 3D view reads these to choose the hero, swing the sword and lie down
+    this.sprite.setData({ friend: true, hero: info.hero, attackId: 0, dead: false });
     this.shadow = scene.add.image(x, y, 'shadow');
     this.label = scene.add
       .text(x, y, info.name, { fontFamily: 'Georgia, serif', fontSize: '8px', color: '#9fe8ff', stroke: '#1a1420', strokeThickness: 2 })
@@ -99,10 +100,16 @@ export class Friend {
 
     const text = this.info.name + (s.dead ? '  (fainted)' : s.busy ? '  …' : '');
     if (this.label.text !== text) this.label.setText(text);
-    const top = this.y - sprite.height / 2 - 6;
+    const top = this.y - sprite.height / 2 - 6 - this.taller();
     this.label.setPosition(this.x, top);
     this.bubble?.setPosition(this.x, top - 9);
     this.walkPet(s.pet, delta);
+  }
+
+  /** An anime hero is taller than the 2D picture: their name goes higher, not over the face. */
+  private taller(): number {
+    if (this.info.hero === 'classic' || !use3D()) return 0;
+    return this.skin === 'friend' ? 0 : this.skin === 'friend_teen' ? 5 : 9;
   }
 
   /** Their pet trots behind them. */
@@ -139,7 +146,7 @@ export class Friend {
 
   say(text: string): void {
     this.bubble?.destroy();
-    const b = Friend.makeBubble(this.scene, text).setPosition(this.x, this.y - this.sprite.height / 2 - 11);
+    const b = Friend.makeBubble(this.scene, text).setPosition(this.x, this.y - this.sprite.height / 2 - 15 - this.taller());
     this.bubble = b;
     this.scene.time.delayedCall(2600, () => {
       if (this.bubble === b) this.bubble = null;

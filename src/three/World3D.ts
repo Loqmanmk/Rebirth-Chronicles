@@ -20,7 +20,7 @@ import { buildTerrain, tileColors } from './terrain3d';
 import { buildModel, hasModel, STATEFUL } from './buildings';
 import { buildMonster, type MonsterRig } from './monsters';
 import { Sky3D } from './sky3d';
-import { animeHero, animeOn, type AnimeHero } from './animeHero';
+import { animeHero, animeOn, friendHero, type AnimeHero, type HeroId } from './animeHero';
 import { clockNow, hasSky } from '../systems/clock';
 import { memory } from '../story/memory';
 import { Tile } from '../art/textures';
@@ -311,7 +311,7 @@ const WHITE = (() => {
   return t;
 })();
 
-const STAGE_BODY: Record<string, { size: number; head: number }> = {
+export const STAGE_BODY: Record<string, { size: number; head: number }> = {
   player: { size: 0.74, head: 1.22 },
   player_teen: { size: 0.88, head: 1.1 },
   friend: { size: 0.74, head: 1.22 },
@@ -860,7 +860,10 @@ export class World3D {
           if (o.name === 'silhouette') o.visible = outline;
         });
       }
-      const anime = animeHero();
+    }
+    if (isPlayer || isFriend) {
+      const anime = isPlayer ? animeHero() : friendHero(obj.getData('hero') as HeroId);
+      const pose = isPlayer ? (this.photo?.pose ?? 'none') : 'none';
       const worn = rig.root.userData.anime as AnimeHero | null | undefined;
       if (worn && (worn !== anime || worn.rig !== rig)) {
         // another hero was chosen, or the creator borrowed this one: build a new body at the next frame
@@ -869,10 +872,16 @@ export class World3D {
         m.key = '';
       } else if (anime) {
         if (anime.rig !== rig) {
-          anime.wear(rig);
+          anime.wear(rig, key === 'player' || key === 'friend' ? 'child' : key.endsWith('_teen') ? 'teen' : 'adult');
           rig.root.userData.outline = undefined;
+          // the violet outline is only for your own hero
+          if (isFriend) {
+            rig.root.traverse((o) => {
+              if (o.name === 'silhouette') o.visible = false;
+            });
+          }
         }
-        anime.update(m.walk, walking, this.photo?.pose ?? 'none', dt, this.time.value);
+        anime.update(m.walk, walking, pose, dt, this.time.value);
         rig.root.userData.anime = anime;
       }
     }
