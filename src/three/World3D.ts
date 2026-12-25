@@ -22,6 +22,8 @@ import { buildMonster, type MonsterRig } from './monsters';
 import { Sky3D } from './sky3d';
 import type { Worn } from '../items/clothes';
 import { animeHero, animeOn, friendHero, type AnimeHero, type HeroId } from './animeHero';
+import { cleanWeapon, heldWeapon } from '../items/weapons';
+import { carryWeapon, poseSwing, restSwing, swingTime } from './weapons';
 import { clockNow, hasSky } from '../systems/clock';
 import { memory } from '../story/memory';
 import { Tile } from '../art/textures';
@@ -249,7 +251,11 @@ interface CharMirror {
   z: number;
   yaw: number;
   walk: number;
+  /** seconds left of the swing */
   swing: number;
+  /** the other hand (twin daggers) */
+  left: boolean;
+  weapon: string;
   lastAttack: number;
   seen: number;
 }
@@ -794,11 +800,16 @@ export class World3D {
 
   // ---------------------------------------------------------------- characters
 
+  /** the hero before they changed weapon or look: they keep looking the same way */
+  private lastChar = new WeakMap<object, CharMirror>();
+
   private mirrorCharacter(obj: Phaser.GameObjects.Sprite | Phaser.GameObjects.Image, isPlayer: boolean, dt: number): void {
     const key = obj.texture.key;
     // the co-op friend: a hero too, but only a picture that follows the messages (src/coop/Friend.ts)
     const isFriend = obj.getData('friend') === true;
+    const weapon = isPlayer ? heldWeapon(memory) : cleanWeapon(obj.getData('weapon'));
     let m = this.own(obj, 'char') as CharMirror | undefined;
+    if (m && ((isPlayer || isFriend) && m.weapon !== weapon.id && m.swing <= 0)) m.key = '';
     if (m && (m.key !== key || m.style !== CHARACTER_STYLES[key])) {
       // the hero grew up or changed their look
       this.scene.remove(m.rig.root);
@@ -817,11 +828,13 @@ export class World3D {
         pants: st.palette.pants,
         size: body.size,
         headScale: body.head,
-        sword: isPlayer || isFriend ? (key === 'player' || key === 'friend' ? 'wood' : 'steel') : undefined,
+        weapon: isPlayer || isFriend ? { id: weapon.id, child: key === 'player' || key === 'friend' } : undefined,
       });
       if (isPlayer) addSilhouette(rig);
       this.scene.add(rig.root);
-      m = { kind: 'char', rig, key, style: st, x, z: feetZ, yaw: 0, walk: 0, swing: 0, lastAttack: -1, seen: 0 };
+      const before = this.lastChar.get(obj);
+      m = { kind: 'char', rig, key, style: st, x, z: feetZ, yaw: before?.yaw ?? 0, walk: 0, swing: 0, left: false, weapon: weapon.id, lastAttack: before?.lastAttack ?? -1, seen: 0 };
+      if (isPlayer || isFriend) this.lastChar.set(obj, m);
       this.mirrors.set(obj, m);
     }
     m.seen = this.frameNo;
@@ -844,22 +857,23 @@ export class World3D {
     rig.root.position.set(x, 0, feetZ);
     rig.root.rotation.set(0, m.yaw, 0);
 
-    // the hero's sword swing
+    // the hero's swing
     rig.armR.userData.busy = false;
-    rig.body.rotation.y = 0;
+    restSwing(rig);
+    let swinging = -1;
     if (isPlayer || isFriend) {
       const p = isPlayer ? this.link.player : { attackId: obj.getData('attackId') as number, dead: obj.getData('dead') as boolean, fishing: null };
       if (p.attackId !== m.lastAttack) {
-        if (m.lastAttack !== -1) m.swing = 0.22;
+        if (m.lastAttack !== -1) {
+          m.swing = swingTime(weapon.id);
+          m.left = !m.left;
+        }
         m.lastAttack = p.attackId;
       }
       if (m.swing > 0) {
         m.swing -= dt;
-        const k = 1 - Math.max(0, m.swing) / 0.22;
-        const ease = 1 - Math.pow(1 - k, 3);
+        swinging = 1 - Math.max(0, m.swing) / swingTime(weapon.id);
         rig.armR.userData.busy = true;
-        rig.armR.rotation.x = -1.5;
-        rig.body.rotation.y = 1.0 - ease * 2.0;
       }
       if (isPlayer) this.drawRod(rig, p.fishing);
       if (p.dead) {
@@ -868,6 +882,8 @@ export class World3D {
       }
     }
     animateRig(rig, m.walk, walking ? 1 : 0, this.time.value + x);
+    if (swinging >= 0) poseSwing(rig, weapon.style, swinging, m.left);
+    carryWeapon(rig, swinging >= 0 || (isPlayer && this.photo?.pose === 'hero'));
     if (isPlayer) {
       strikePose(rig, this.photo?.pose ?? 'none', this.time.value);
       // no violet outline in a picture
@@ -907,8 +923,8 @@ export class World3D {
 
   /** Fishing: the arm holds the rod out, and a thin line goes to the float. */
   private drawRod(rig: CharRig, spot: { x: number; y: number } | null): void {
-    // the sword is put away while fishing
-    for (const part of rig.armR.children) if (part instanceof THREE.Group) part.visible = !spot;
+    // the weapon is put away while fishing
+    for (const part of [...rig.armR.children, ...rig.armL.children]) if (part instanceof THREE.Group) part.visible = !spot;
     if (!spot) {
       if (this.rod) {
         this.scene.remove(this.rod.stick, this.rod.line);
@@ -1378,7 +1394,7 @@ export function strikePose(rig: CharRig, pose: Pose, t: number): void {
   const { armL, armR, legL, legR, body } = rig;
   armL.rotation.z = armR.rotation.z = 0;
   // free hands, except for the hero pose
-  for (const part of armR.children) if (part instanceof THREE.Group) part.visible = pose === 'none' || pose === 'hero';
+  for (const part of [...armR.children, ...armL.children]) if (part instanceof THREE.Group) part.visible = pose === 'none' || pose === 'hero';
   if (pose === 'none') return;
   // (armL is on the +x side, armR on the -x side)
   if (pose === 'wave') {

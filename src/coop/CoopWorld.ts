@@ -5,6 +5,7 @@ import { SpellCaster, type HitOptions } from '../magic/SpellCaster';
 import { SPELL_BY_ID, type SpellId } from '../magic/spells';
 import { coop, type Message } from '../online/coop';
 import { memory } from '../story/memory';
+import { cleanWeapon, heldWeapon } from '../items/weapons';
 import { activePet } from '../story/pets';
 import { ALL_MAP_NAMES } from '../world/mapNames';
 import type { MapId } from '../world/types';
@@ -178,6 +179,7 @@ export class CoopWorld {
         y: num(s.y, 0, 1e5),
         dir: Math.round(num(s.f, 0, 3)),
         attack: num(s.a, 0, 1e9),
+        weapon: cleanWeapon(s.w),
         level: num(s.lv, 1, 99),
         busy: s.b === 1 || performance.now() - coop.stateAt > 2500,
         dead: s.d === 1,
@@ -210,6 +212,7 @@ export class CoopWorld {
       y: Math.round(p.y * 10) / 10,
       f: Math.round(p.facingDir.angle / 90) % 4,
       a: p.attackId,
+      w: heldWeapon(memory).id,
       hp: p.hp,
       mh: p.maxHp,
       lv: p.level,

@@ -8,6 +8,7 @@ import { playerGuild } from '../guilds/guilds';
 import { blessings } from '../story/chapter4';
 import { ensurePlayerLook, lookFromMemory } from '../art/playerLook';
 import { GEAR_BY_ID, ITEMS, rollLoot } from '../items/items';
+import { weaponDamage } from '../items/weapons';
 import { winDiamonds } from '../items/diamonds';
 import { resetTechnique, useTechnique } from '../guilds/techniques';
 import { SpellCaster, type HitOptions } from '../magic/SpellCaster';
@@ -893,7 +894,7 @@ export class WorldScene extends Phaser.Scene {
     if (story) for (const hooks of STORY_HOOKS) hooks.onEnemyKilled?.(this.api, enemy);
   }
 
-  /** Damage every enemy touched by the current sword swing (once per swing). */
+  /** Damage every enemy touched by the current swing (once per swing). */
   private resolveSwordHits(): void {
     const hitbox = this.player.attackHitbox;
     if (!hitbox) return;
@@ -902,7 +903,11 @@ export class WorldScene extends Phaser.Scene {
       if (!Phaser.Geom.Rectangle.Overlaps(hitbox, enemy.getBounds())) continue;
       enemy.lastHitId = this.player.attackId;
       const flame = this.time.now < this.player.flameUntil ? 2 : 0;
-      this.hitEnemy(enemy, this.player.stats.strength + flame, this.player.x, this.player.y, { source: 'sword' });
+      const p = this.player;
+      const { knockback, stun, mana } = p.weapon;
+      // ('sword' means any weapon, not a spell)
+      this.hitEnemy(enemy, weaponDamage(p.weapon, p.stats.strength) + flame, p.x, p.y, { source: 'sword', knockback, stun });
+      if (mana && enemy.kind !== 'dummy') p.mana = Math.min(p.maxMana, p.mana + mana);
       if (flame) this.api.burst(enemy.x, enemy.y, 0xff7a30, 6);
     }
   }

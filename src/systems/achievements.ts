@@ -62,7 +62,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'kills100', name: 'Veteran', desc: 'Defeat 100 monsters', value: allKills, goal: 100, gold: 80 },
   { id: 'kills500', name: 'Legend', desc: 'Defeat 500 monsters', value: allKills, goal: 500, gold: 250 },
   { id: 'slimes', name: 'Slime Hunter', desc: 'Defeat 25 slimes', value: (m) => m.counters.slimesKilled + m.num('pastSlimes'), goal: 25, gold: 40 },
-  { id: 'blade', name: 'Blade Dancer', desc: 'Defeat 100 monsters with your sword', value: (m) => (m.counters.kills.sword ?? 0) + m.num('pastSword'), goal: 100, gold: 100 },
+  { id: 'blade', name: 'Blade Dancer', desc: 'Defeat 100 monsters with your weapon', value: (m) => (m.counters.kills.sword ?? 0) + m.num('pastSword'), goal: 100, gold: 100 },
   { id: 'mage', name: 'Apprentice Mage', desc: 'Cast 50 spells', value: (m) => sum(m.counters.casts) + m.num('pastCasts'), goal: 50, gold: 50 },
   { id: 'elements', name: 'Five Elements', desc: 'Learn all five spells', value: (_m, f) => f.spells, goal: 5, gold: 80 },
   { id: 'faint', name: 'Back on Your Feet', desc: 'Faint once... and get up again', value: (m) => m.counters.fainted, goal: 1, gold: 15 },
@@ -99,6 +99,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'digall', name: 'X Marks the Spot', desc: 'Find every buried treasure', value: treasuresFound, goal: TREASURES.length, gold: 300 },
   { id: 'legends', name: 'Legend of Legends', desc: 'Defeat the three hidden legends', value: relicsFound, goal: LEGENDS.length, gold: 400, secret: true },
   { id: 'fashion', name: 'Fashion Star', desc: 'Own 5 things from the clothes market', value: (m) => countFlags(m, 'own_'), goal: 5, gold: 100 },
+  { id: 'arms', name: 'Weapon Master', desc: 'Own 5 weapons from the weapon market', value: (m) => countFlags(m, 'wpn_'), goal: 5, gold: 150 },
   { id: 'photo', name: 'Say Cheese', desc: 'Take a picture in photo mode (V)', value: (m) => m.num('photos'), goal: 1, gold: 20 },
   { id: 'daily', name: 'Daily Hero', desc: 'Complete 10 daily quests', value: (m) => m.num('dailyDone'), goal: 10, gold: 120 },
   { id: 'loyal', name: 'Loyal Friend', desc: 'Play 7 days in a row', value: (m) => m.num('loginStreak'), goal: 7, gold: 150 },
@@ -128,7 +129,7 @@ interface DailyState {
 
 const DAILY_TEXT: Record<DailyKind, (n: number) => string> = {
   kills: (n) => `Defeat ${n} monsters`,
-  sword: (n) => `Defeat ${n} monsters with your sword`,
+  sword: (n) => `Defeat ${n} monsters with your weapon`,
   casts: (n) => `Cast ${n} spells`,
   talks: (n) => `Talk with ${n} people or things`,
   travels: (n) => `Travel to ${n} different places`,

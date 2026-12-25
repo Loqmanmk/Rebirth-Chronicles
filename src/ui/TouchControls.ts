@@ -35,7 +35,7 @@ export class TouchControls {
     this.thumb = scene.add.circle(this.stickCenter.x, this.stickCenter.y, 24, 0xffffff, 0.35);
 
     const buttons: Button[] = [
-      { label: 'Sword', x: width - 86, y: height - 150, r: 40, color: 0xe0404a, press: 'attack' },
+      { label: 'Attack', x: width - 86, y: height - 150, r: 40, color: 0xe0404a, press: 'attack' },
       { label: 'Spell', x: width - 176, y: height - 112, r: 32, color: 0x4aa8ff, press: 'cast' },
       { label: 'Talk', x: width - 86, y: height - 240, r: 30, color: 0xffd860, press: 'talk' },
       { label: 'Guild', x: width - 170, y: height - 200, r: 26, color: 0xc890ff, press: 'technique' },

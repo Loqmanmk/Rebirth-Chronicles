@@ -200,9 +200,8 @@ const DYE_CODE = /* glsl */ `
 export class AnimeHero {
   /** the simple hero it is dressed on */
   rig: CharRig | null = null;
-  private sword: THREE.Object3D | null = null;
-  /** stands where the sword was: the game shows and hides it, the real sword follows */
-  private swordSpot = new THREE.Group();
+  /** what is in the hands. `spot` stands where it was: the game shows and hides that, the real one follows */
+  private held: { obj: THREE.Object3D; spot: THREE.Group }[] = [];
   /** wearing another hero's clothes: that hero without a head, moving exactly like this one */
   private outfit: AnimeHero | null = null;
   private paint = { dye: { value: new THREE.Vector3(0, 1, 1) }, dyeTint: { value: new THREE.Color(1, 1, 1) } };
@@ -215,8 +214,8 @@ export class AnimeHero {
   private age: HeroAge = 'adult';
   /** from the hips to the ground */
   private legs = 0;
-  /** in the right hand, turned like the simple hero's hand */
-  private grip = new THREE.Group();
+  /** in the hands, turned like the simple hero's hands */
+  private grips = { right: new THREE.Group(), left: new THREE.Group() };
 
   constructor(
     private vrm: VRM,
@@ -233,9 +232,11 @@ export class AnimeHero {
     // a little taller than the round villagers, with a slightly bigger head: easier to see from far
     vrm.scene.scale.setScalar(1.62 / height);
     this.legs = (this.bone('leftUpperLeg')!.getWorldPosition(new THREE.Vector3()).y * 1.62) / height;
-    const hand = this.raw('rightHand')!;
-    hand.getWorldQuaternion(this.grip.quaternion).invert();
-    hand.add(this.grip);
+    for (const side of ['right', 'left'] as const) {
+      const hand = this.raw(`${side}Hand`)!;
+      hand.getWorldQuaternion(this.grips[side].quaternion).invert();
+      hand.add(this.grips[side]);
+    }
     const ghost = new THREE.MeshBasicMaterial({ color: 0x8a6ad8, depthFunc: THREE.GreaterDepth, depthWrite: false });
     const painted = new Map<THREE.Material, THREE.Material>();
     const skins: THREE.SkinnedMesh[] = [];
@@ -373,34 +374,47 @@ export class AnimeHero {
     this.vrm.scene.removeFromParent();
     this.outfit?.vrm.scene.removeFromParent();
     this.grow(age);
-    this.sword?.removeFromParent();
+    this.dropHeld();
     this.rig = rig;
-    this.sword = rig.armR.children.find((c) => c instanceof THREE.Group) ?? null;
+    const inHand = (['right', 'left'] as const).flatMap((side) => {
+      const arm = side === 'right' ? rig.armR : rig.armL;
+      const obj = arm.children.find((c) => c instanceof THREE.Group);
+      return obj ? [{ side, arm, obj }] : [];
+    });
+    this.held = inHand.map(({ obj }) => ({ obj, spot: new THREE.Group() }));
     rig.root.traverse((o) => {
-      if (o instanceof THREE.Mesh && !this.inSword(o)) o.visible = false;
+      if (o instanceof THREE.Mesh && !this.inHand(o)) o.visible = false;
     });
     rig.body.add(this.vrm.scene);
     if (this.outfit) this.putOn(this.outfit, rig);
-    if (this.sword) {
-      rig.armR.add(this.swordSpot);
-      this.grip.add(this.sword);
-      this.sword.position.set(-0.07, -0.03, 0.02);
-      this.sword.rotation.set(0, 0, -ARM_DOWN);
-    }
+    inHand.forEach(({ side, arm, obj }, i) => {
+      const d = side === 'right' ? -1 : 1;
+      arm.add(this.held[i].spot);
+      this.grips[side].add(obj);
+      obj.position.set(0.07 * d, -0.03, 0.02);
+      obj.rotation.set(0, 0, ARM_DOWN * d);
+    });
     this.vrm.springBoneManager?.reset();
   }
 
   /** The simple hero comes back (the 3D view builds a new one). */
   leave(): void {
-    this.sword?.removeFromParent();
-    this.sword = null;
+    this.dropHeld();
     this.vrm.scene.removeFromParent();
     this.outfit?.vrm.scene.removeFromParent();
     this.rig = null;
   }
 
-  private inSword(o: THREE.Object3D): boolean {
-    for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === this.sword) return true;
+  private dropHeld(): void {
+    for (const { obj, spot } of this.held) {
+      obj.removeFromParent();
+      spot.removeFromParent();
+    }
+    this.held = [];
+  }
+
+  private inHand(o: THREE.Object3D): boolean {
+    for (let p: THREE.Object3D | null = o; p; p = p.parent) if (this.held.some((h) => h.obj === p)) return true;
     return false;
   }
 
@@ -408,14 +422,15 @@ export class AnimeHero {
   update(walk: number, walking: boolean, pose: string, dt: number, t: number): void {
     const rig = this.rig;
     if (!rig) return;
-    if (this.sword) this.sword.visible = this.swordSpot.visible;
-    const holding = this.sword?.visible === true;
+    for (const { obj, spot } of this.held) obj.visible = spot.visible;
+    // 0 empty hands, 1 the right one is closed, 2 both
+    const holding = this.held.filter((h) => h.obj.visible).length;
     const { clothes } = this.outfit ?? this;
     this.move(rig, clothes, holding, walk, walking, pose, dt, t);
     this.outfit?.move(rig, clothes, holding, walk, walking, pose, dt, t);
   }
 
-  private move(rig: CharRig, clothes: Clothes, holding: boolean, walk: number, walking: boolean, pose: string, dt: number, t: number): void {
+  private move(rig: CharRig, clothes: Clothes, holding: number, walk: number, walking: boolean, pose: string, dt: number, t: number): void {
     const busy = rig.armR.userData.busy === true;
     const sitting = pose === 'sit';
     // arms and legs follow the simple hero
@@ -450,12 +465,13 @@ export class AnimeHero {
     this.turn('chest', Math.sin(t * 2.2) * 0.018, 0, 0);
     this.turn('head', walking ? -0.05 : Math.sin(t * 0.9) * 0.02, walking ? 0 : Math.sin(t * 0.5) * 0.09, rig.head.rotation.z);
 
-    // hands: the right one holds the sword
-    const grip = holding ? 1.25 : 0.3;
+    // hands: closed around what they hold
+    const right = holding > 0 ? 1.25 : 0.3;
+    const left = holding > 1 ? 1.25 : 0.3;
     for (const f of ['Index', 'Middle', 'Ring', 'Little'] as const) {
       for (const part of ['Proximal', 'Intermediate'] as const) {
-        this.turn(`right${f}${part}`, 0, 0, grip);
-        this.turn(`left${f}${part}`, 0, 0, -0.3);
+        this.turn(`right${f}${part}`, 0, 0, right);
+        this.turn(`left${f}${part}`, 0, 0, -left);
       }
     }
 

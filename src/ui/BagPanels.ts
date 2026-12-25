@@ -1,12 +1,13 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { GEAR, ITEMS, ITEM_ORDER, costText, equipped, type Gear, type Slot } from '../items/items';
+import { heldWeapon } from '../items/weapons';
 import { memory } from '../story/memory';
 import { currentMeal } from '../systems/cooking';
 import { fishCount } from '../systems/fishing';
 
 const FONT = 'Georgia, "Times New Roman", serif';
-const SLOT_NAMES: Record<Slot, string> = { weapon: 'Weapon', armor: 'Armour', charm: 'Charm' };
+const SLOT_NAMES: Record<Slot, string> = { weapon: 'Forged blade', armor: 'Armour', charm: 'Charm' };
 const hex = (n: number) => '#' + n.toString(16).padStart(6, '0');
 
 /** Shared look of both panels. */
@@ -89,7 +90,9 @@ export class InventoryPanel {
     });
     const worn = equipped(memory);
     const meal = currentMeal(memory);
+    const hand = heldWeapon(memory);
     this.gearText.setText(
+      `In your hand: ${hand.name}\n\n` +
       (['weapon', 'armor', 'charm'] as Slot[])
         .map((slot) => {
           const g = worn[slot];

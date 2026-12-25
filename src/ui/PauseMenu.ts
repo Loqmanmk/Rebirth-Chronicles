@@ -10,7 +10,8 @@ const FONT = 'Georgia, "Times New Roman", serif';
 const CONTROLS = [
   ['Move', 'Arrows / WASD / ZQSD'],
   ['Run', 'Shift'],
-  ['Sword', 'Space or J'],
+  ['Attack', 'Space or J'],
+  ['Change weapon', 'X'],
   ['Cast spell', 'K or F'],
   ['Choose spell', '1-5, or R for the next'],
   ['Talk / confirm / fish / cook', 'E'],
@@ -93,7 +94,7 @@ export class PauseMenu {
       .text(width / 2, (height - cH) / 2 + 14, 'Controls', { fontFamily: FONT, fontSize: '22px', color: '#ffd860' })
       .setOrigin(0.5, 0);
     const rows = CONTROLS.flatMap(([what, key], i) => {
-      const y = (height - cH) / 2 + 50 + i * 24.4;
+      const y = (height - cH) / 2 + 50 + i * 23.2;
       return [
         scene.add.text((width - cW) / 2 + 30, y, what, { fontFamily: FONT, fontSize: '16px', color: '#fff4d6' }),
         scene.add
@@ -142,7 +143,7 @@ export class PauseMenu {
       case 'progress':
         return 'Achievements and daily quests';
       case 'market':
-        return 'Clothes market';
+        return 'Market: clothes and weapons';
       case 'coop':
         return coop.connected ? `Playing with ${coop.friend?.name}` : 'Play with a friend';
       case 'music':

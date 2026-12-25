@@ -1,6 +1,8 @@
 import Phaser from 'phaser';
 import { ensureFriendLook } from '../art/playerLook';
 import type { FriendInfo } from '../online/coop';
+import type { Weapon } from '../items/weapons';
+import { drawSwing } from '../entities/swing';
 import { PETS } from '../story/pets';
 import { use3D } from '../three/World3D';
 import { STAGE_SKIN, stageForLevel } from '../systems/progression';
@@ -19,6 +21,7 @@ export interface FriendState {
   y: number;
   dir: number;
   attack: number;
+  weapon: Weapon;
   level: number;
   busy: boolean;
   dead: boolean;
@@ -90,8 +93,9 @@ export class Friend {
     sprite.setPosition(this.x, this.y).setDepth(this.y + 8).setFlipX(s.dir === 2);
     sprite.anims.play(`${skin}-${now - this.movedAt < 120 ? 'walk' : 'idle'}-${side ? 'side' : s.dir === 3 ? 'up' : 'down'}`, true);
     sprite.setAngle(s.dead ? 90 : 0);
+    sprite.setData('weapon', s.weapon.id);
     if (s.attack !== sprite.getData('attackId')) {
-      if (sprite.getData('met')) this.slash();
+      if (sprite.getData('met')) drawSwing(this.scene, s.weapon, this.x, this.y, this.facingDir, this.y + 40);
       sprite.setData('attackId', s.attack);
     }
     sprite.setData('met', true);
@@ -133,15 +137,6 @@ export class Friend {
       this.pet.setFlipX(Math.cos(a) < 0);
     }
     this.pet.setDepth(this.pet.y + 6);
-  }
-
-  private slash(): void {
-    const d = this.facingDir;
-    const slash = this.scene.add
-      .image(this.x + d.x * 11, this.y + 2 + d.y * 11, 'slash')
-      .setAngle(d.angle)
-      .setDepth(this.y + 40);
-    this.scene.tweens.add({ targets: slash, alpha: 0, scale: 1.3, duration: 180, onComplete: () => slash.destroy() });
   }
 
   say(text: string): void {

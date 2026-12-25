@@ -3,10 +3,11 @@ import type { Memory } from '../story/memory';
 import { ACHIEVEMENTS, diamondsFor, unlocked } from '../systems/achievements';
 import type { HeroId } from '../three/animeHero';
 import { DIAMONDS } from './diamonds';
+import { WEAPONS, type WeaponId } from './weapons';
 import { CLOTHES_SETS, outfitsFor, wornBy, type OutfitId, type Worn } from './clothes';
 
 /**
- * The clothes market (in the lobby): what is for sale, prices, and what you own.
+ * The market of clothes and weapons (in the lobby): what is for sale, prices, and what you own.
  * What you own is a flag 'own_...' (kept from one life to the next).
  */
 
@@ -36,8 +37,9 @@ export interface ShopItem {
   /** the flag that says you own it */
   id: string;
   name: string;
-  /** its colour, for the button */
+  /** its colour, for the button (weapons have a picture) */
   swatch: string;
+  weapon?: WeaponId;
   price: Price;
   /** a whole outfit, not only a colour */
   whole?: boolean;
@@ -90,6 +92,11 @@ export function marketFor(hero: HeroId): ShopItem[] {
     if (set.id === hero) return colours;
     return [{ id: 'own_' + set.id, name: set.name, swatch: set.dyes[0].swatch, price: OUTFIT_PRICE, whole: true, worn: { set: set.id, dye: 0 } }, ...colours];
   });
+}
+
+/** The weapon market: the same for every hero. What they do: items/weapons.ts */
+export function weaponMarket(): ShopItem[] {
+  return WEAPONS.flatMap((w) => (w.price ? [{ id: 'wpn_' + w.id, name: w.name, swatch: '#ffffff', price: w.price, weapon: w.id }] : []));
 }
 
 /** Why it cannot be bought now, or 'ok'. */

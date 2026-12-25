@@ -2,10 +2,13 @@ import type Phaser from 'phaser';
 import * as THREE from 'three';
 import { palette, type Look } from '../art/playerLook';
 import type { Worn } from '../items/clothes';
+import type { Weapon } from '../items/weapons';
 import { animeHero, animeOn, type AnimeHero, type HeroAge } from './animeHero';
 import { buildModel } from './buildings';
 import { buildBushes, buildCharacter, buildPines, buildRocks, mesh, toon, type CharRig } from './models';
 import { STAGE_BODY, animateRig, drawStage, hideStage, strikePose, type Pose } from './World3D';
+
+import { carryWeapon, poseSwing, restSwing, swingTime } from './weapons';
 
 /** how tall the hero is on the stage, for the camera */
 const TALL: Record<HeroAge, number> = { child: 1.45, teen: 1.7, adult: 1.95 };
@@ -38,6 +41,9 @@ export class LobbyStage {
   private hero: AnimeHero | null = null;
   private pose: Pose = 'none';
   private poseLeft = 0;
+  /** 0..1 during a swing */
+  private swingAt = 1;
+  private left = false;
   private time = 0;
   private shownZoom = 0;
   private flies: THREE.Points;
@@ -111,13 +117,20 @@ export class LobbyStage {
     this.poseLeft = seconds;
   }
 
-  draw(dt: number, look: Look, trying?: Worn): void {
+  /** Show how the weapon moves. */
+  swing(): void {
+    this.strike('none', 0);
+    this.swingAt = 0;
+    this.left = !this.left;
+  }
+
+  draw(dt: number, look: Look, weapon: Weapon, trying?: Worn): void {
     this.time += dt;
     const anime = animeOn() ? animeHero(trying) : null;
     this.waiting = animeOn() && !anime;
     // the simple hero carries the anime one: a new one for another look, hero or age
-    const key = `${anime ? 'anime' : JSON.stringify(look)}`;
-    if (key !== this.rigKey || anime !== this.hero) this.build(key, look, anime);
+    const key = `${anime ? 'anime' : JSON.stringify(look)} ${weapon.id}`;
+    if (key !== this.rigKey || anime !== this.hero) this.build(key, look, anime, weapon);
     const rig = this.rig!;
 
     if (this.poseLeft > 0 && (this.poseLeft -= dt) <= 0) this.pose = 'none';
@@ -126,8 +139,17 @@ export class LobbyStage {
     this.spin *= Math.exp(-3.2 * dt);
     if (Math.abs(this.spin) < 0.01) this.spin = 0;
     rig.root.rotation.y = this.yaw;
+    // the daggers strike twice; everything a little slower than in a fight, to see it well
+    const swinging = this.swingAt < 1;
+    rig.armR.userData.busy = swinging;
+    restSwing(rig);
     animateRig(rig, 0, 0, this.time);
+    if (swinging) {
+      poseSwing(rig, weapon.style, this.swingAt, this.left);
+      this.swingAt += dt / (swingTime(weapon.id) * 1.9);
+    } else rig.armR.rotation.x = 0;
     strikePose(rig, this.pose, this.time);
+    carryWeapon(rig, swinging || this.pose === 'hero');
     anime?.update(0, false, this.pose, dt, this.time);
 
     this.flies.position.set(Math.sin(this.time * 0.4) * 0.25, Math.sin(this.time * 0.7) * 0.15, 0);
@@ -142,7 +164,7 @@ export class LobbyStage {
     drawStage(this.game, this.scene, this.camera);
   }
 
-  private build(key: string, look: Look, anime: AnimeHero | null): void {
+  private build(key: string, look: Look, anime: AnimeHero | null, weapon: Weapon): void {
     this.hero?.leave();
     if (this.rig) {
       this.scene.remove(this.rig.root);
@@ -160,7 +182,7 @@ export class LobbyStage {
       pants: colours.pants,
       size,
       headScale: head,
-      sword: this.age === 'child' ? 'wood' : 'steel',
+      weapon: { id: weapon.id, child: this.age === 'child' },
     });
     this.scene.add(this.rig.root);
     if (!anime) return;

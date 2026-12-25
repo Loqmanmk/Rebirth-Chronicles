@@ -13,6 +13,9 @@ import {
   type Stage,
 } from '../systems/progression';
 import type { PlayerSave } from '../systems/save';
+import { heldWeapon, type Weapon } from '../items/weapons';
+import { memory } from '../story/memory';
+import { drawSwing } from './swing';
 import type { GuildId } from '../guilds/guilds';
 
 export type Facing = 'down' | 'up' | 'left' | 'right';
@@ -20,8 +23,6 @@ export type Facing = 'down' | 'up' | 'left' | 'right';
 const WALK_SPEED = 60;
 const RUN_SPEED = 95;
 
-const ATTACK_TIME = 180; // how long a swing lasts (ms)
-const ATTACK_COOLDOWN = 340; // time between two swings (ms)
 const INVULNERABLE_TIME = 1000; // safe time after being hit (ms)
 const KNOCKBACK_TIME = 160;
 const KNOCKBACK_SPEED = 150;
@@ -77,6 +78,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
   /** Area hit by the current swing, or null when not attacking. */
   attackHitbox: Phaser.Geom.Rectangle | null = null;
+  /** The weapon of the current swing. */
+  weapon: Weapon = heldWeapon(memory);
   /** Changes on every swing, so one swing can hit an enemy only once. */
   attackId = 0;
 
@@ -200,36 +203,26 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     this.anims.timeScale = running ? 1.5 : 1;
   }
 
-  /** Swing the wooden sword in the direction the player is facing. */
+  /** Swing the weapon in the direction the player is facing. */
   tryAttack(): boolean {
     const now = this.scene.time.now;
     if (this.dead || now < this.nextAttackAt || now < this.knockUntil) return false;
 
-    this.attackUntil = now + ATTACK_TIME;
+    const weapon = (this.weapon = heldWeapon(memory));
+    this.attackUntil = now + weapon.time;
     sound.sfx('swing');
-    this.nextAttackAt = now + ATTACK_COOLDOWN;
+    this.nextAttackAt = now + weapon.cooldown;
     this.attackId++;
     this.setVelocity(0, 0);
     this.anims.play(`${this.skin}-idle-${this.animDir}`, true);
 
     const dir = DIRS[this.facing];
-    const cx = this.x + dir.x * 12;
-    const cy = this.y + 2 + dir.y * 12;
-    const w = dir.x !== 0 ? 18 : 26;
-    const h = dir.x !== 0 ? 26 : 18;
-    this.attackHitbox = new Phaser.Geom.Rectangle(cx - w / 2, cy - h / 2, w, h);
-
-    const slash = this.scene.add
-      .image(this.x + dir.x * 11, this.y + 2 + dir.y * 11, 'slash')
-      .setAngle(dir.angle)
-      .setDepth(this.y + 40);
-    this.scene.tweens.add({
-      targets: slash,
-      alpha: 0,
-      scale: 1.3,
-      duration: ATTACK_TIME,
-      onComplete: () => slash.destroy(),
-    });
+    // from just in front of the body, or all around
+    const at = weapon.style === 'spin' ? 0 : 3 + weapon.reach / 2;
+    const w = dir.x !== 0 ? weapon.reach : weapon.width;
+    const h = dir.x !== 0 ? weapon.width : weapon.reach;
+    this.attackHitbox = new Phaser.Geom.Rectangle(this.x + dir.x * at - w / 2, this.y + 2 + dir.y * at - h / 2, w, h);
+    drawSwing(this.scene, weapon, this.x, this.y, dir, this.y + 40);
     return true;
   }
 

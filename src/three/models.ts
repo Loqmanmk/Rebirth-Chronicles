@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { WeaponId } from '../items/weapons';
+import { giveWeapon } from './weapons';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 /**
@@ -79,7 +81,8 @@ export interface CharStyle {
   size?: number;
   /** head bigger than the body (children) */
   headScale?: number;
-  sword?: 'wood' | 'steel';
+  /** in the hand; child: the first sword is made of wood */
+  weapon?: { id: WeaponId; child: boolean };
 }
 
 export interface CharRig {
@@ -91,6 +94,9 @@ export interface CharRig {
   legL: THREE.Group;
   legR: THREE.Group;
   tail?: THREE.Group;
+  /** the weapon in the right hand (three/weapons.ts turns it) */
+  weapon?: THREE.Group;
+  weaponId?: WeaponId;
 }
 
 export function buildCharacter(s: CharStyle): CharRig {
@@ -157,20 +163,6 @@ export function buildCharacter(s: CharStyle): CharRig {
   };
   const armL = arm(1);
   const armR = arm(-1);
-
-  if (s.sword) {
-    const sword = new THREE.Group();
-    const wood = s.sword === 'wood';
-    const blade = mesh(new THREE.BoxGeometry(0.07, 0.62, 0.025), toon(wood ? '#b08050' : '#dfe6f0'));
-    blade.position.y = -0.4;
-    const guard = mesh(new THREE.BoxGeometry(0.22, 0.04, 0.06), toon(wood ? '#7a5030' : '#c9a64a'));
-    guard.position.y = -0.08;
-    const grip = mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.14, 6), toon('#4a3326'));
-    grip.position.y = 0.0;
-    sword.add(blade, guard, grip);
-    sword.position.y = -0.47;
-    armR.add(sword);
-  }
 
   // head
   const head = new THREE.Group();
@@ -269,8 +261,10 @@ export function buildCharacter(s: CharStyle): CharRig {
   }
 
   root.scale.setScalar(s.size ?? 1);
+  const rig: CharRig = { root, body, head, armL, armR, legL, legR, tail };
+  if (s.weapon) giveWeapon(rig, s.weapon.id, s.weapon.child);
   addOutlines(root);
-  return { root, body, head, armL, armR, legL, legR, tail };
+  return rig;
 }
 
 export function buildSlime(color = '#6ad04a'): { root: THREE.Group; blob: THREE.Mesh } {

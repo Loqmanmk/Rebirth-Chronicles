@@ -16,6 +16,7 @@ import { Meditation } from '../minigames/Meditation';
 import { GUILD_BY_ID, playerGuild, rankName } from '../guilds/guilds';
 import { currentChapter } from '../story/chapters';
 import { CONVERSATIONS } from '../story/dialogues';
+import { heldWeapon, holdWeapon, nextWeapon } from '../items/weapons';
 import { memory } from '../story/memory';
 import { CoopPanel } from '../ui/CoopPanel';
 import { cannotJoin, friendHearts, friendMap } from '../coop/CoopWorld';
@@ -63,6 +64,7 @@ export class UIScene extends Phaser.Scene {
   private statsText!: Phaser.GameObjects.Text;
   /** guild technique slot (bottom-right) */
   private guildBox!: Phaser.GameObjects.Container;
+  private weaponIcon!: Phaser.GameObjects.Image;
   private guildIcon!: Phaser.GameObjects.Image;
   private guildCooldown!: Phaser.GameObjects.Rectangle;
   private guildLabel!: Phaser.GameObjects.Text;
@@ -237,7 +239,18 @@ export class UIScene extends Phaser.Scene {
       });
       return { id: spell.id, frame, icon };
     });
-    this.spellLabel = this.add.text(16 + SPELLS.length * (SLOT + 6) + 6, barY + 4, '', {
+    // the weapon in your hand: X or a tap takes the next one
+    const wx = 16 + SPELLS.length * (SLOT + 6) + 8;
+    this.add
+      .rectangle(wx, barY, SLOT, SLOT, 0x1a1420, 0.75)
+      .setOrigin(0)
+      .setStrokeStyle(2, 0xc9a64a)
+      .setInteractive()
+      .on('pointerdown', () => this.changeWeapon());
+    this.weaponIcon = this.add.image(wx + SLOT / 2, barY + SLOT / 2, 'weapon_icons', heldWeapon(memory).id).setScale(2);
+    this.add.text(wx + 4, barY + 1, 'X', { fontFamily: FONT, fontSize: '12px', color: '#ffd860', stroke: '#1a1420', strokeThickness: 3 });
+    this.input.keyboard!.on('keydown-X', () => this.changeWeapon());
+    this.spellLabel = this.add.text(wx + SLOT + 12, barY + 4, '', {
       fontFamily: FONT,
       fontSize: '15px',
       color: '#ffffff',
@@ -312,7 +325,7 @@ export class UIScene extends Phaser.Scene {
       .text(
         width / 2,
         height - 124,
-        'Move: Arrows / WASD / ZQSD    Run: Shift    Sword: Space / J    Spell: K / F    Choose spell: 1-5 / R    Guild: G\n' +
+        'Move: Arrows / WASD / ZQSD    Run: Shift    Attack: Space / J    Weapon: X    Spell: K / F    Choose: 1-5 / R    Guild: G\n' +
           'Talk: E    Friends: T    Pet: P    Decorate: B    Bag: I    Stats: C    Journey: H    Map: Tab\n' +
           'Play together: O    Photo: V    Music: M    Sounds: N    Pause: Esc',
         {
@@ -812,6 +825,25 @@ export class UIScene extends Phaser.Scene {
   }
 
 /** Open or close the world map (not over another window). */
+  private changeWeapon(): void {
+    const world = this.scene.get('World') as unknown as Phaser.Scene & { player?: { busy: boolean; dead: boolean } };
+    if (!world.sys.isActive() || this.pause.open || !world.player || world.player.busy || world.player.dead) return;
+    const now = heldWeapon(memory);
+    const next = nextWeapon(memory);
+    if (next === now) {
+      this.showToast('You have only one weapon.\nThere are more in the market (Esc, then Market).');
+      return;
+    }
+    holdWeapon(memory, next.id);
+    this.weaponIcon.setFrame(next.id);
+    this.tweens.killTweensOf(this.weaponIcon);
+    this.weaponIcon.setScale(2.8);
+    this.tweens.add({ targets: this.weaponIcon, scale: 2, duration: 180 });
+    sound.sfx('select');
+    this.showToast(next.name);
+    this.game.events.emit('request-save');
+  }
+
   private toggleMap(): void {
     if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.workbench.open || this.coopPanel.open || this.bag.open || this.travel.open || this.pause.open) return;
     const world = this.scene.get('World') as WorldScene;

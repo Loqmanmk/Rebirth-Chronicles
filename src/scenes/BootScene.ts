@@ -3,6 +3,7 @@ import { createChapter2Textures } from '../art/chapter2Art';
 import { createChapter3Textures } from '../art/chapter3Art';
 import { createChapter4Textures } from '../art/chapter4Art';
 import { createChapter5Textures } from '../art/chapter5Art';
+import { createWeaponTextures } from '../art/weaponArt';
 import { createMasterTextures } from '../art/masterArt';
 import { makeShadow } from '../art/terrain';
 import { createBackgrounds } from '../art/titleArt';
@@ -28,6 +29,7 @@ export class BootScene extends Phaser.Scene {
     createChapter4Textures(this);
     createChapter5Textures(this);
     createMasterTextures(this);
+    createWeaponTextures(this);
     makeShadow(this);
     createBackgrounds(this);
     createUxTextures(this);
