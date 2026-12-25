@@ -3,7 +3,7 @@ import type { Memory } from '../story/memory';
 import { ACHIEVEMENTS, diamondsFor, unlocked } from '../systems/achievements';
 import type { HeroId } from '../three/animeHero';
 import { DIAMONDS } from './diamonds';
-import { WEAPONS, type WeaponId } from './weapons';
+import { MAX_WEAPON_LEVEL, WEAPONS, WEAPON_LEVELS, ownsWeapon, weaponLevel, type Price, type WeaponId } from './weapons';
 import { CLOTHES_SETS, outfitsFor, wornBy, type OutfitId, type Worn } from './clothes';
 
 /**
@@ -31,8 +31,6 @@ export function welcomeGift(m: Memory): number {
 
 // ---------------------------------------------------------------- what is for sale
 
-export type Price = { gold: number } | { diamond: number };
-
 export interface ShopItem {
   /** the flag that says you own it */
   id: string;
@@ -40,6 +38,8 @@ export interface ShopItem {
   /** its colour, for the button (weapons have a picture) */
   swatch: string;
   weapon?: WeaponId;
+  /** the next level of a weapon you own, and the hero level it needs */
+  upgrade?: { to: number; hero: number };
   price: Price;
   /** a whole outfit, not only a colour */
   whole?: boolean;
@@ -99,15 +99,29 @@ export function weaponMarket(): ShopItem[] {
   return WEAPONS.flatMap((w) => (w.price ? [{ id: 'wpn_' + w.id, name: w.name, swatch: '#ffffff', price: w.price, weapon: w.id }] : []));
 }
 
+/** The next level of every weapon you own (at the last one: price {}, and shopState says 'owned'). */
+export function upgradeMarket(m: Memory): ShopItem[] {
+  return WEAPONS.filter((w) => ownsWeapon(m, w.id)).map((w) => {
+    const to = Math.min(weaponLevel(m, w.id) + 1, MAX_WEAPON_LEVEL);
+    const { hero, price } = WEAPON_LEVELS[to - 1];
+    return { id: 'wlv_' + w.id, name: w.name, swatch: '#ffffff', price, weapon: w.id, upgrade: { to, hero } };
+  });
+}
+
 /** Why it cannot be bought now, or 'ok'. */
-export function shopState(m: Memory, item: ShopItem): 'owned' | 'needs' | 'poor' | 'ok' {
+export function shopState(m: Memory, item: ShopItem, heroLevel: number): 'owned' | 'needs' | 'poor' | 'ok' {
+  if (item.upgrade) {
+    if (weaponLevel(m, item.weapon!) >= item.upgrade.to) return 'owned';
+    if (heroLevel < item.upgrade.hero) return 'needs';
+    return m.canPay(item.price) ? 'ok' : 'poor';
+  }
   if (m.has(item.id)) return 'owned';
   if (item.needs && !m.has('own_' + item.needs)) return 'needs';
   return m.canPay(item.price) ? 'ok' : 'poor';
 }
 
-export function buy(m: Memory, item: ShopItem): boolean {
-  if (shopState(m, item) !== 'ok' || !m.pay(item.price)) return false;
-  m.set(item.id);
+export function buy(m: Memory, item: ShopItem, heroLevel: number): boolean {
+  if (shopState(m, item, heroLevel) !== 'ok' || !m.pay(item.price)) return false;
+  m.set(item.id, item.upgrade ? item.upgrade.to : true);
   return true;
 }

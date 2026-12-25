@@ -78,7 +78,7 @@ point of the story (with the right level, spells, guild and items). It is not in
 ### More to make the world alive (and to play with friends)
 
 - [x] Step 14 — Day and night, 4 seasons, weather (rain, storms, snow, fog), Winter Festival and Harvest Night (real calendar)
-- [x] Step 15 — 55 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
+- [x] Step 15 — 56 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
 - [x] Step 16 — Friendships with 17 people (T): chat, one gift a day, hearts and secrets; 8 side missions; wildflowers to pick
 - [x] Step 17 — Four pets to befriend (P): fox pup, baby slime, library owl, baby drake. They follow you, fight, grow, and each has a talent
 - [x] Step 18 — Fishing (12 fish in water, lava, the void and the sky) and cooking (6 recipes, meals that make you stronger for a while)
@@ -93,7 +93,7 @@ point of the story (with the right level, spells, guild and items). It is not in
 - [x] Step 24 — The lobby: before playing you see your hero, turn them 360°, change their clothes (4 outfits, 6 colours each), see today's quests, and press PLAY
 - [x] Step 25 — Diamonds (with gold as the coins) from missions, daily quests, bosses, treasures and achievements, and the clothes market in the lobby: try anything on before you buy. Diamonds are only earned by playing. Prices: `src/items/market.ts`
 - [x] Step 26 — The weapon market: 7 new weapons (daggers, spear, staff, axe, hammer, scythe... and a fish), each with its own speed, reach and moves. Change weapon with X or in the lobby. Numbers and prices: `src/items/weapons.ts`
-- [ ] Step 27 — Weapon levels: upgrade every weapon from level 1 to 2, 3 and more
+- [x] Step 27 — Weapon levels 1 to 5: more damage, faster, and a light in 3D from level 3. Paid with gold (and diamonds for the last two) in the market, when the hero is old enough. Prices: `WEAPON_LEVELS` in `src/items/weapons.ts`
 - [ ] Step 28 — New complete outfits made in VRoid Studio, sold in the market
 
 ## Project structure

@@ -4,13 +4,17 @@ import { OUTFITS, TROUSERS, ensurePlayerLook, heroName, lookFromMemory, saveLook
 import { playerGuild, GUILD_BY_ID } from '../guilds/guilds';
 import { outfitOf, outfitsFor, putOn, wornBy, type OutfitId } from '../items/clothes';
 import { DIAMONDS } from '../items/diamonds';
-import { buy, marketFor, ownsClassic, ownsDye, ownsSet, shopState, weaponMarket, welcomeGift, type ShopItem } from '../items/market';
-import { WEAPONS, cleanWeapon, heldWeapon, holdWeapon, ownsWeapon, weaponBars, type Weapon } from '../items/weapons';
+import { buy, marketFor, ownsClassic, ownsDye, ownsSet, shopState, upgradeMarket, weaponMarket, welcomeGift, type ShopItem } from '../items/market';
+import {
+  WEAPONS, awakeLevel, cleanWeapon, heldWeapon, holdWeapon, levelText, ownsWeapon,
+  weaponBars, weaponCooldown, weaponDamage, weaponLevel, type Weapon,
+} from '../items/weapons';
 import { isTouchDevice } from '../input/touch';
 import { INTRO_CARDS } from '../story/chapter1';
 import { memory } from '../story/memory';
 import { DAILY_DIAMONDS, dailyView, loginStreak } from '../systems/achievements';
-import { STAGE_SKIN, ageForLevel, stageForLevel } from '../systems/progression';
+import { blessings } from '../story/chapter4';
+import { STAGE_SKIN, ageForLevel, stageForLevel, statsFor } from '../systems/progression';
 import { lifeNumber, rebirthCards } from '../systems/rebirth';
 import { readSave, writeSave } from '../systems/save';
 import { animeOn, clothesState, heroFailed, heroId, retryHeroes, type HeroAge } from '../three/animeHero';
@@ -32,7 +36,8 @@ export interface LobbyData {
 /** the lines you can choose with the keys: 0 outfit, 1 colour, 2 weapon, then */
 const MARKET = 3;
 const PLAY = 4;
-type Tab = 'clothes' | 'weapons';
+type Tab = 'clothes' | 'weapons' | 'upgrades';
+const TABS: Tab[] = ['clothes', 'weapons', 'upgrades'];
 
 /** One line of the wardrobe. */
 interface Row {
@@ -62,7 +67,7 @@ const LINES = [
  * The page before the game: see your hero, turn them all the way around, change their clothes and weapon, then PLAY.
  * The market opens here too: click something and the hero tries it on, before you buy.
  * Mouse / finger: drag the hero, wheel to come closer, tap them for a surprise.
- * Keys: Up/Down a line, Left/Right change it, A/D turn, Enter to play (or buy), Esc back. In the market, Left/Right: clothes or weapons.
+ * Keys: Up/Down a line, Left/Right change it, A/D turn, Enter to play (or buy), Esc back. In the market, Left/Right: clothes, weapons or upgrades.
  */
 export class LobbyScene extends Phaser.Scene {
   private mode: LobbyData['mode'] = 'new';
@@ -75,6 +80,7 @@ export class LobbyScene extends Phaser.Scene {
   private caption!: Phaser.GameObjects.Text;
   /** the 2D view: the weapon, next to the hero */
   private flatWeapon: Phaser.GameObjects.Image | null = null;
+  private heroLevel = 1;
   private bubble!: Phaser.GameObjects.Text;
   private play!: Phaser.GameObjects.Container;
   private playBox!: Phaser.GameObjects.Rectangle;
@@ -123,6 +129,7 @@ export class LobbyScene extends Phaser.Scene {
     const save = this.mode === 'continue' ? readSave() : null;
     const level = save?.player.level ?? 1;
     const stage = stageForLevel(level);
+    this.heroLevel = level;
     const age: HeroAge = stage === 'Child' ? 'child' : stage === 'Teen' ? 'teen' : 'adult';
 
     if (use3D()) {
@@ -255,7 +262,7 @@ export class LobbyScene extends Phaser.Scene {
     const held = heldWeapon(memory);
     return {
       label: 'Weapon',
-      value: held.name,
+      value: `${held.name}  ·  Lv ${weaponLevel(memory, held.id)}`,
       colours: [],
       index: WEAPONS.indexOf(held),
       owned: WEAPONS.map((w) => ownsWeapon(memory, w.id)),
@@ -399,7 +406,8 @@ export class LobbyScene extends Phaser.Scene {
 
   private openTab(tab: Tab, id?: string): void {
     if (!this.shop) return;
-    const items = tab === 'weapons' ? weaponMarket() : marketFor(use3D() ? heroId() : 'classic');
+    const items = tab === 'weapons' ? weaponMarket() : tab === 'upgrades' ? upgradeMarket(memory) : marketFor(use3D() ? heroId() : 'classic');
+    if (tab === 'upgrades') id ??= 'wlv_' + heldWeapon(memory).id;
     this.shop = { ...this.shop, tab, items };
     this.tryOn(Math.max(0, items.findIndex((i) => i.id === id)));
   }
@@ -425,7 +433,7 @@ export class LobbyScene extends Phaser.Scene {
     const n = this.shop.items.length;
     this.shop.at = (at + n) % n;
     this.dressFlat(this.shownLook());
-    if (this.shop.tab === 'weapons') {
+    if (this.shop.tab !== 'clothes') {
       this.stage?.face(true);
       this.stage?.swing();
     }
@@ -447,21 +455,22 @@ export class LobbyScene extends Phaser.Scene {
       view.add(t);
       return t;
     };
-    const rowH = 36;
+    const rowH = items.length > 7 && tab !== 'clothes' ? 32 : 36;
     view.add(this.add.rectangle(x, 14, w, 50 + items.length * rowH, 0x120e24, 0.86).setOrigin(0).setStrokeStyle(1, 0x8ff0ff, 0.8));
-    (['clothes', 'weapons'] as const).forEach((t, i) => {
+    const tabW = (w - 12) / TABS.length;
+    TABS.forEach((t, i) => {
       const on = t === tab;
-      const b = this.add.rectangle(x + 6 + (i * (w - 12)) / 2, 19, (w - 12) / 2, 34, on ? 0x2a6a90 : 0xffffff, on ? 1 : 0.06).setOrigin(0).setInteractive({ useHandCursor: true });
+      const b = this.add.rectangle(x + 6 + i * tabW, 19, tabW, 34, on ? 0x2a6a90 : 0xffffff, on ? 1 : 0.06).setOrigin(0).setInteractive({ useHandCursor: true });
       b.on('pointerdown', () => {
         sound.sfx('select');
         this.openTab(t);
       });
       view.add(b);
-      text(x + w / 4 + (i * w) / 2, 36, t === 'clothes' ? 'Clothes' : 'Weapons', 18, on ? '#ffffff' : '#8ff0ff').setOrigin(0.5);
+      text(x + 6 + (i + 0.5) * tabW, 36, { clothes: 'Clothes', weapons: 'Weapons', upgrades: 'Upgrade' }[t], 16, on ? '#ffffff' : '#8ff0ff').setOrigin(0.5);
     });
     items.forEach((item, i) => {
       const y = 58 + i * rowH + rowH / 2;
-      const state = shopState(memory, item);
+      const state = shopState(memory, item, this.heroLevel);
       const row = this.add.rectangle(x + 6, y, w - 12, rowH - 4, i === at ? 0x4a3a78 : 0xffffff, i === at ? 1 : 0.05).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
       row.on('pointerdown', () => {
         sound.sfx('select');
@@ -473,9 +482,11 @@ export class LobbyScene extends Phaser.Scene {
       if (item.weapon) view.add(this.add.image(x + 24, y, 'weapon_icons', item.weapon).setScale(1.6));
       else view.add((item.whole ? this.add.rectangle(x + 24, y, 18, 18, colour) : this.add.circle(x + 24, y, 9, colour)).setStrokeStyle(1, 0xffffff, 0.7));
       text(x + 42, y, item.name + (item.whole ? ' (outfit)' : ''), 15, state === 'needs' ? '#9a92ac' : '#fff4d6');
-      if (state === 'owned') text(x + w - 14, y, 'yours', 14, '#7be09a').setOrigin(1, 0.5);
+      if (item.upgrade) text(x + w - 14, y, state === 'owned' ? 'Lv 5  best!' : 'Lv ' + (item.upgrade.to - 1), 14, state === 'owned' ? '#ffd860' : '#c9c0d8').setOrigin(1, 0.5);
+      else if (state === 'owned') text(x + w - 14, y, 'yours', 14, '#7be09a').setOrigin(1, 0.5);
       else {
-        const [kind, n] = 'gold' in item.price ? (['gold', item.price.gold] as const) : (['diamond', item.price.diamond] as const);
+        const kind = item.price.gold ? 'gold' : 'diamond';
+        const n = item.price[kind];
         text(x + w - 34, y, String(n), 15, state === 'poor' ? '#ff9a8a' : kind === 'gold' ? '#ffe680' : '#8ff0ff').setOrigin(1, 0.5);
         view.add(this.add.image(x + w - 21, y, 'item_icons', kind).setScale(2));
       }
@@ -483,7 +494,9 @@ export class LobbyScene extends Phaser.Scene {
 
     // what the weapon does
     const item = items[at];
-    if (item.weapon) {
+    const state = shopState(memory, item, this.heroLevel);
+    if (item.weapon && item.upgrade) this.drawUpgrade(view, item, state === 'owned', text);
+    else if (item.weapon) {
       const weapon = cleanWeapon(item.weapon);
       const top = 322;
       view.add(this.add.rectangle(x, top, w, 94, 0x120e24, 0.86).setOrigin(0).setStrokeStyle(1, 0x8ff0ff, 0.8));
@@ -497,12 +510,11 @@ export class LobbyScene extends Phaser.Scene {
     }
 
     // the big button
-    const state = shopState(memory, item);
     const [label, colour] = {
-      ok: ['BUY', 0x4ab8e0],
+      ok: [item.upgrade ? 'UPGRADE' : 'BUY', 0x4ab8e0],
       owned: [item.weapon ? 'USE IT' : 'WEAR IT', 0x5aba78],
-      poor: ['gold' in item.price ? 'Not enough gold' : 'Not enough diamonds', 0x6a6478],
-      needs: ['Buy the outfit first', 0x6a6478],
+      poor: [memory.itemCount('gold') < (item.price.gold ?? 0) ? 'Not enough gold' : 'Not enough diamonds', 0x6a6478],
+      needs: [item.upgrade ? `You must be level ${item.upgrade.hero}` : 'Buy the outfit first', 0x6a6478],
     }[state] as [string, number];
     const button = this.add.rectangle(x + w / 2, 452, w, 60, colour).setStrokeStyle(3, state === 'ok' || state === 'owned' ? 0xffffff : 0x9a92ac).setInteractive({ useHandCursor: true });
     button.on('pointerdown', () => this.pay());
@@ -513,19 +525,59 @@ export class LobbyScene extends Phaser.Scene {
     close.on('pointerdown', () => this.leaveMarket());
   }
 
+  /** What the next level gives, and its price. */
+  private drawUpgrade(
+    view: Phaser.GameObjects.Container,
+    item: ShopItem,
+    best: boolean,
+    text: (x: number, y: number, s: string, size: number, color: string) => Phaser.GameObjects.Text,
+  ): void {
+    const { x, w } = PANEL;
+    const top = 322;
+    const weapon = cleanWeapon(item.weapon);
+    const to = item.upgrade!.to;
+    const strength = statsFor(this.heroLevel, playerGuild(memory)?.id ?? null, playerGuild(memory)?.rank ?? 0).strength + blessings(memory).strength;
+    const hits = (level: number) => (1000 / weaponCooldown(weapon, level)).toFixed(1);
+    const damage = (level: number) => String(weaponDamage(weapon, strength, level));
+    view.add(this.add.rectangle(x, top, w, 94, 0x120e24, 0.86).setOrigin(0).setStrokeStyle(1, 0x8ff0ff, 0.8));
+    text(x + w / 2, top + 16, best ? 'As good as it can be!' : `Level ${to - 1}  ▶  level ${to}`, 15, '#ffd860').setOrigin(0.5);
+    ([['Damage', damage], ['Hits per second', hits]] as const).forEach(([name, of], i) => {
+      const y = top + 38 + i * 18;
+      text(x + 14, y, name, 13, '#c9c0d8');
+      text(x + w - 14, y, best ? of(to) : `${of(to - 1)}  ▶  ${of(to)}`, 14, '#7be09a').setOrigin(1, 0.5);
+    });
+    const y = top + 78;
+    if (best) {
+      const awake = awakeLevel(memory, weapon.id, this.heroLevel);
+      if (awake < to) text(x + w / 2, y, levelText(memory, weapon.id, this.heroLevel), 13, '#fff4d6').setOrigin(0.5);
+      return;
+    }
+    text(x + 14, y, 'Price', 13, '#c9c0d8');
+    let right = x + w - 14;
+    for (const kind of ['diamond', 'gold'] as const) {
+      const n = item.price[kind];
+      if (!n) continue;
+      view.add(this.add.image(right - 7, y, 'item_icons', kind).setScale(2));
+      const t = text(right - 20, y, String(n), 15, memory.itemCount(kind) < n ? '#ff9a8a' : kind === 'gold' ? '#ffe680' : '#8ff0ff').setOrigin(1, 0.5);
+      right -= 36 + t.width;
+    }
+  }
+
   /** Buy what the hero is trying on, or wear it when it is already yours. */
   private pay(): void {
     if (this.leaving || !this.shop) return;
     const item = this.shop.items[this.shop.at];
-    const state = shopState(memory, item);
+    const state = shopState(memory, item, this.heroLevel);
     if (state === 'poor' || state === 'needs') {
       sound.sfx('hurt');
       const outfit = item.needs && outfitOf({ set: item.needs, dye: 0 }).name;
-      this.say(state === 'needs' ? `This colour is for the ${outfit}.` : 'Let us earn a little more first!', 2200);
+      if (state === 'needs' && item.upgrade) this.say(`I am still too small for that!\nLevel ${item.upgrade.hero} will do it.`, 2400);
+      else this.say(state === 'needs' ? `This colour is for the ${outfit}.` : 'Let us earn a little more first!', 2200);
       return;
     }
-    const bought = state === 'ok' && buy(memory, item);
-    if (item.weapon) holdWeapon(memory, item.weapon);
+    const bought = state === 'ok' && buy(memory, item, this.heroLevel);
+    // (making another weapon stronger does not take it in your hand)
+    if (item.weapon && !(item.upgrade && bought)) holdWeapon(memory, item.weapon);
     if (item.worn) putOn(memory, heroId(), item.worn);
     if (item.outfit !== undefined) {
       this.look.outfit = item.outfit;
@@ -538,8 +590,10 @@ export class LobbyScene extends Phaser.Scene {
       this.stage?.face(true);
       // (the hero pose holds the weapon up)
       this.stage?.strike(item.weapon ? 'hero' : 'cheer', 2.2);
-      this.say(item.weapon === 'carp' ? 'It smells... powerful!' : 'I love it! Thank you!', 2400);
+      if (item.upgrade) this.say(`${item.name}: level ${item.upgrade.to}!`, 2400);
+      else this.say(item.weapon === 'carp' ? 'It smells... powerful!' : 'I love it! Thank you!', 2400);
     } else sound.sfx('confirm');
+    if (bought && item.upgrade) this.shop.items = upgradeMarket(memory);
     if (state === 'owned') this.leaveMarket();
     else this.drawMarket();
   }
@@ -640,7 +694,7 @@ export class LobbyScene extends Phaser.Scene {
         this.tryOn(this.shop.at + (code === 'ArrowDown' ? 1 : -1));
       } else if (code === 'ArrowLeft' || code === 'ArrowRight') {
         sound.sfx('select');
-        this.openTab(this.shop.tab === 'clothes' ? 'weapons' : 'clothes');
+        this.openTab(TABS[(TABS.indexOf(this.shop.tab) + (code === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]);
       } else if (confirm) this.pay();
       return;
     }
@@ -688,7 +742,7 @@ export class LobbyScene extends Phaser.Scene {
     this.pinch = apart;
     if (this.stage) {
       const trying = this.shop?.items[this.shop.at].worn;
-      this.stage.draw(dt, this.shownLook(), this.shownWeapon(), trying);
+      this.stage.draw(dt, this.shownLook(), this.shownWeapon(), awakeLevel(memory, this.shownWeapon().id, this.heroLevel), trying);
       const worn = trying ?? (animeOn() ? wornBy(memory, heroId()) : null);
       const clothes = worn ? clothesState(worn.set) : 'ready';
       this.caption.setText(

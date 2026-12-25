@@ -1,7 +1,7 @@
 import Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { GEAR, ITEMS, ITEM_ORDER, costText, equipped, type Gear, type Slot } from '../items/items';
-import { heldWeapon } from '../items/weapons';
+import { heldWeapon, levelText } from '../items/weapons';
 import { memory } from '../story/memory';
 import { currentMeal } from '../systems/cooking';
 import { fishCount } from '../systems/fishing';
@@ -92,7 +92,7 @@ export class InventoryPanel {
     const meal = currentMeal(memory);
     const hand = heldWeapon(memory);
     this.gearText.setText(
-      `In your hand: ${hand.name}\n\n` +
+      `In your hand: ${hand.name}\n${levelText(memory, hand.id, (this.scene.registry.get('level') as number | undefined) ?? 1)}\n\n` +
       (['weapon', 'armor', 'charm'] as Slot[])
         .map((slot) => {
           const g = worn[slot];

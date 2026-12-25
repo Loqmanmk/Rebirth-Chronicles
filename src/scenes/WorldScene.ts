@@ -906,7 +906,7 @@ export class WorldScene extends Phaser.Scene {
       const p = this.player;
       const { knockback, stun, mana } = p.weapon;
       // ('sword' means any weapon, not a spell)
-      this.hitEnemy(enemy, weaponDamage(p.weapon, p.stats.strength) + flame, p.x, p.y, { source: 'sword', knockback, stun });
+      this.hitEnemy(enemy, weaponDamage(p.weapon, p.stats.strength, p.weaponLevel) + flame, p.x, p.y, { source: 'sword', knockback, stun });
       if (mana && enemy.kind !== 'dummy') p.mana = Math.min(p.maxMana, p.mana + mana);
       if (flame) this.api.burst(enemy.x, enemy.y, 0xff7a30, 6);
     }

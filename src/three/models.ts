@@ -82,7 +82,7 @@ export interface CharStyle {
   /** head bigger than the body (children) */
   headScale?: number;
   /** in the hand; child: the first sword is made of wood */
-  weapon?: { id: WeaponId; child: boolean };
+  weapon?: { id: WeaponId; child: boolean; level: number };
 }
 
 export interface CharRig {
@@ -262,7 +262,7 @@ export function buildCharacter(s: CharStyle): CharRig {
 
   root.scale.setScalar(s.size ?? 1);
   const rig: CharRig = { root, body, head, armL, armR, legL, legR, tail };
-  if (s.weapon) giveWeapon(rig, s.weapon.id, s.weapon.child);
+  if (s.weapon) giveWeapon(rig, s.weapon.id, s.weapon.child, s.weapon.level);
   addOutlines(root);
   return rig;
 }

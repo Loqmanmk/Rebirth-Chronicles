@@ -13,7 +13,7 @@ import {
   type Stage,
 } from '../systems/progression';
 import type { PlayerSave } from '../systems/save';
-import { heldWeapon, type Weapon } from '../items/weapons';
+import { awakeLevel, heldWeapon, weaponCooldown, type Weapon } from '../items/weapons';
 import { memory } from '../story/memory';
 import { drawSwing } from './swing';
 import type { GuildId } from '../guilds/guilds';
@@ -80,6 +80,7 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   attackHitbox: Phaser.Geom.Rectangle | null = null;
   /** The weapon of the current swing. */
   weapon: Weapon = heldWeapon(memory);
+  weaponLevel = 1;
   /** Changes on every swing, so one swing can hit an enemy only once. */
   attackId = 0;
 
@@ -209,9 +210,10 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.dead || now < this.nextAttackAt || now < this.knockUntil) return false;
 
     const weapon = (this.weapon = heldWeapon(memory));
+    this.weaponLevel = awakeLevel(memory, weapon.id, this.level);
     this.attackUntil = now + weapon.time;
     sound.sfx('swing');
-    this.nextAttackAt = now + weapon.cooldown;
+    this.nextAttackAt = now + weaponCooldown(weapon, this.weaponLevel);
     this.attackId++;
     this.setVelocity(0, 0);
     this.anims.play(`${this.skin}-idle-${this.animDir}`, true);

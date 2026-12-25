@@ -22,7 +22,7 @@ import { buildMonster, type MonsterRig } from './monsters';
 import { Sky3D } from './sky3d';
 import type { Worn } from '../items/clothes';
 import { animeHero, animeOn, friendHero, type AnimeHero, type HeroId } from './animeHero';
-import { cleanWeapon, heldWeapon } from '../items/weapons';
+import { awakeLevel, cleanWeapon, cleanWeaponLevel, heldWeapon } from '../items/weapons';
 import { carryWeapon, poseSwing, restSwing, swingTime } from './weapons';
 import { clockNow, hasSky } from '../systems/clock';
 import { memory } from '../story/memory';
@@ -808,8 +808,10 @@ export class World3D {
     // the co-op friend: a hero too, but only a picture that follows the messages (src/coop/Friend.ts)
     const isFriend = obj.getData('friend') === true;
     const weapon = isPlayer ? heldWeapon(memory) : cleanWeapon(obj.getData('weapon'));
+    const weaponLv = isPlayer ? awakeLevel(memory, weapon.id, (obj as unknown as { level: number }).level) : cleanWeaponLevel(obj.getData('weaponLevel'));
+    const inHand = weapon.id + weaponLv;
     let m = this.own(obj, 'char') as CharMirror | undefined;
-    if (m && ((isPlayer || isFriend) && m.weapon !== weapon.id && m.swing <= 0)) m.key = '';
+    if (m && ((isPlayer || isFriend) && m.weapon !== inHand && m.swing <= 0)) m.key = '';
     if (m && (m.key !== key || m.style !== CHARACTER_STYLES[key])) {
       // the hero grew up or changed their look
       this.scene.remove(m.rig.root);
@@ -828,12 +830,12 @@ export class World3D {
         pants: st.palette.pants,
         size: body.size,
         headScale: body.head,
-        weapon: isPlayer || isFriend ? { id: weapon.id, child: key === 'player' || key === 'friend' } : undefined,
+        weapon: isPlayer || isFriend ? { id: weapon.id, child: key === 'player' || key === 'friend', level: weaponLv } : undefined,
       });
       if (isPlayer) addSilhouette(rig);
       this.scene.add(rig.root);
       const before = this.lastChar.get(obj);
-      m = { kind: 'char', rig, key, style: st, x, z: feetZ, yaw: before?.yaw ?? 0, walk: 0, swing: 0, left: false, weapon: weapon.id, lastAttack: before?.lastAttack ?? -1, seen: 0 };
+      m = { kind: 'char', rig, key, style: st, x, z: feetZ, yaw: before?.yaw ?? 0, walk: 0, swing: 0, left: false, weapon: inHand, lastAttack: before?.lastAttack ?? -1, seen: 0 };
       if (isPlayer || isFriend) this.lastChar.set(obj, m);
       this.mirrors.set(obj, m);
     }

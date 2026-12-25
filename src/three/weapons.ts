@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { cleanWeapon, type SwingStyle, type WeaponId } from '../items/weapons';
+import { MAX_WEAPON_LEVEL, cleanWeapon, type SwingStyle, type WeaponId } from '../items/weapons';
 import { mesh, toon, type CharRig } from './models';
 
 /**
@@ -135,13 +135,65 @@ const PARTS: Record<Exclude<WeaponId, 'sword'>, () => THREE.Object3D[]> = {
   },
 };
 
+/** where the light of a high level shines, below the hand */
+const TIP: Record<WeaponId, number> = { sword: -0.5, daggers: -0.28, spear: -1.12, staff: -0.98, axe: -0.66, carp: -0.42, hammer: -0.78, scythe: -0.94 };
+const lights = new Map<string, THREE.SpriteMaterial>();
+
+/** A soft ball of light, or a small star (drawn once for each colour). */
+function light(color: number, star: boolean, opacity: number): THREE.SpriteMaterial {
+  const key = `${color} ${star} ${opacity}`;
+  let mat = lights.get(key);
+  if (!mat) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = '#ffffff';
+    if (star) {
+      ctx.beginPath();
+      ctx.moveTo(32, 0);
+      for (const [x, y] of [[64, 32], [32, 64], [0, 32], [32, 0]]) ctx.quadraticCurveTo(32, 32, x, y);
+      ctx.fill();
+    } else {
+      const g = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.4, 'rgba(255,255,255,0.45)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, 64, 64);
+    }
+    // (not additive: it must show on snow too)
+    mat = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), color, opacity, transparent: true, depthWrite: false });
+    lights.set(key, mat);
+  }
+  return mat;
+}
+
+/** From level 3 a weapon shines, more and more; at the last level it has stars. */
+function shine(id: WeaponId, level: number): THREE.Sprite[] {
+  if (level < 3) return [];
+  const color = id === 'sword' ? 0xffd860 : cleanWeapon(id).color;
+  const add = (mat: THREE.SpriteMaterial, size: number, x: number, y: number) => {
+    const s = new THREE.Sprite(mat);
+    s.scale.setScalar(size);
+    s.position.set(x, y, 0);
+    return s;
+  };
+  const y = TIP[id];
+  const parts = [add(light(color, false, 0.3 + level * 0.08), 0.35 + (level - 2) * 0.17, 0, y)];
+  if (level >= MAX_WEAPON_LEVEL) {
+    const star = light(0xfff4b0, true, 1);
+    parts.push(add(star, 0.26, 0.13, y - 0.1), add(star, 0.18, -0.13, y + 0.1), add(star, 0.13, 0.08, y + 0.24));
+  }
+  return parts;
+}
+
 /** Put a weapon in the hero's hands. `child`: the first sword is made of wood. */
-export function giveWeapon(rig: CharRig, id: WeaponId, child: boolean): void {
+export function giveWeapon(rig: CharRig, id: WeaponId, child: boolean, level: number): void {
   const hands = id === 'daggers' ? [rig.armR, rig.armL] : [rig.armR];
   for (const arm of hands) {
     const hold = new THREE.Group();
     const turn = new THREE.Group();
-    turn.add(...(id === 'sword' ? sword(child) : PARTS[id]()));
+    turn.add(...(id === 'sword' ? sword(child) : PARTS[id]()), ...shine(id, level));
     hold.add(turn);
     hold.position.y = -0.47;
     arm.add(hold);

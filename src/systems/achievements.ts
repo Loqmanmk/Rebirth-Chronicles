@@ -1,3 +1,4 @@
+import { MAX_WEAPON_LEVEL, WEAPONS, weaponLevel } from '../items/weapons';
 import type { Memory } from '../story/memory';
 import { dishesCooked, RECIPES } from './cooking';
 import { FISH, fishSpecies } from './fishing';
@@ -100,6 +101,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'legends', name: 'Legend of Legends', desc: 'Defeat the three hidden legends', value: relicsFound, goal: LEGENDS.length, gold: 400, secret: true },
   { id: 'fashion', name: 'Fashion Star', desc: 'Own 5 things from the clothes market', value: (m) => countFlags(m, 'own_'), goal: 5, gold: 100 },
   { id: 'arms', name: 'Weapon Master', desc: 'Own 5 weapons from the weapon market', value: (m) => countFlags(m, 'wpn_'), goal: 5, gold: 150 },
+  { id: 'smith', name: 'Living Legend', desc: 'Bring a weapon to level 5', value: (m) => Math.max(...WEAPONS.map((w) => weaponLevel(m, w.id))), goal: MAX_WEAPON_LEVEL, gold: 200 },
   { id: 'photo', name: 'Say Cheese', desc: 'Take a picture in photo mode (V)', value: (m) => m.num('photos'), goal: 1, gold: 20 },
   { id: 'daily', name: 'Daily Hero', desc: 'Complete 10 daily quests', value: (m) => m.num('dailyDone'), goal: 10, gold: 120 },
   { id: 'loyal', name: 'Loyal Friend', desc: 'Play 7 days in a row', value: (m) => m.num('loginStreak'), goal: 7, gold: 150 },

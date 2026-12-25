@@ -16,7 +16,7 @@ import { Meditation } from '../minigames/Meditation';
 import { GUILD_BY_ID, playerGuild, rankName } from '../guilds/guilds';
 import { currentChapter } from '../story/chapters';
 import { CONVERSATIONS } from '../story/dialogues';
-import { heldWeapon, holdWeapon, nextWeapon } from '../items/weapons';
+import { awakeLevel, heldWeapon, holdWeapon, levelText, nextWeapon } from '../items/weapons';
 import { memory } from '../story/memory';
 import { CoopPanel } from '../ui/CoopPanel';
 import { cannotJoin, friendHearts, friendMap } from '../coop/CoopWorld';
@@ -65,6 +65,7 @@ export class UIScene extends Phaser.Scene {
   /** guild technique slot (bottom-right) */
   private guildBox!: Phaser.GameObjects.Container;
   private weaponIcon!: Phaser.GameObjects.Image;
+  private weaponStars!: Phaser.GameObjects.Text;
   private guildIcon!: Phaser.GameObjects.Image;
   private guildCooldown!: Phaser.GameObjects.Rectangle;
   private guildLabel!: Phaser.GameObjects.Text;
@@ -249,6 +250,12 @@ export class UIScene extends Phaser.Scene {
       .on('pointerdown', () => this.changeWeapon());
     this.weaponIcon = this.add.image(wx + SLOT / 2, barY + SLOT / 2, 'weapon_icons', heldWeapon(memory).id).setScale(2);
     this.add.text(wx + 4, barY + 1, 'X', { fontFamily: FONT, fontSize: '12px', color: '#ffd860', stroke: '#1a1420', strokeThickness: 3 });
+    this.weaponStars = this.add
+      .text(wx + SLOT - 3, barY + SLOT, '', { fontFamily: FONT, fontSize: '12px', color: '#ffffff', stroke: '#1a1420', strokeThickness: 3 })
+      .setOrigin(1, 1);
+    this.drawWeaponLevel();
+    this.registry.events.on('changedata-level', this.drawWeaponLevel, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.registry.events.off('changedata-level', this.drawWeaponLevel, this));
     this.input.keyboard!.on('keydown-X', () => this.changeWeapon());
     this.spellLabel = this.add.text(wx + SLOT + 12, barY + 4, '', {
       fontFamily: FONT,
@@ -825,6 +832,14 @@ export class UIScene extends Phaser.Scene {
   }
 
 /** Open or close the world map (not over another window). */
+  private get heroLevel(): number {
+    return (this.registry.get('level') as number | undefined) ?? 1;
+  }
+
+  private drawWeaponLevel(): void {
+    this.weaponStars.setText('Lv' + awakeLevel(memory, heldWeapon(memory).id, this.heroLevel));
+  }
+
   private changeWeapon(): void {
     const world = this.scene.get('World') as unknown as Phaser.Scene & { player?: { busy: boolean; dead: boolean } };
     if (!world.sys.isActive() || this.pause.open || !world.player || world.player.busy || world.player.dead) return;
@@ -836,11 +851,12 @@ export class UIScene extends Phaser.Scene {
     }
     holdWeapon(memory, next.id);
     this.weaponIcon.setFrame(next.id);
+    this.drawWeaponLevel();
     this.tweens.killTweensOf(this.weaponIcon);
     this.weaponIcon.setScale(2.8);
     this.tweens.add({ targets: this.weaponIcon, scale: 2, duration: 180 });
     sound.sfx('select');
-    this.showToast(next.name);
+    this.showToast(next.name + '\n' + levelText(memory, next.id, this.heroLevel));
     this.game.events.emit('request-save');
   }
 

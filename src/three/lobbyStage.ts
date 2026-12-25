@@ -124,13 +124,13 @@ export class LobbyStage {
     this.left = !this.left;
   }
 
-  draw(dt: number, look: Look, weapon: Weapon, trying?: Worn): void {
+  draw(dt: number, look: Look, weapon: Weapon, weaponLevel: number, trying?: Worn): void {
     this.time += dt;
     const anime = animeOn() ? animeHero(trying) : null;
     this.waiting = animeOn() && !anime;
     // the simple hero carries the anime one: a new one for another look, hero or age
-    const key = `${anime ? 'anime' : JSON.stringify(look)} ${weapon.id}`;
-    if (key !== this.rigKey || anime !== this.hero) this.build(key, look, anime, weapon);
+    const key = `${anime ? 'anime' : JSON.stringify(look)} ${weapon.id}${weaponLevel}`;
+    if (key !== this.rigKey || anime !== this.hero) this.build(key, look, anime, weapon, weaponLevel);
     const rig = this.rig!;
 
     if (this.poseLeft > 0 && (this.poseLeft -= dt) <= 0) this.pose = 'none';
@@ -164,7 +164,7 @@ export class LobbyStage {
     drawStage(this.game, this.scene, this.camera);
   }
 
-  private build(key: string, look: Look, anime: AnimeHero | null, weapon: Weapon): void {
+  private build(key: string, look: Look, anime: AnimeHero | null, weapon: Weapon, weaponLevel: number): void {
     this.hero?.leave();
     if (this.rig) {
       this.scene.remove(this.rig.root);
@@ -182,7 +182,7 @@ export class LobbyStage {
       pants: colours.pants,
       size,
       headScale: head,
-      weapon: { id: weapon.id, child: this.age === 'child' },
+      weapon: { id: weapon.id, child: this.age === 'child', level: weaponLevel },
     });
     this.scene.add(this.rig.root);
     if (!anime) return;

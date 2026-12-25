@@ -22,6 +22,7 @@ export interface FriendState {
   dir: number;
   attack: number;
   weapon: Weapon;
+  weaponLevel: number;
   level: number;
   busy: boolean;
   dead: boolean;
@@ -94,6 +95,7 @@ export class Friend {
     sprite.anims.play(`${skin}-${now - this.movedAt < 120 ? 'walk' : 'idle'}-${side ? 'side' : s.dir === 3 ? 'up' : 'down'}`, true);
     sprite.setAngle(s.dead ? 90 : 0);
     sprite.setData('weapon', s.weapon.id);
+    sprite.setData('weaponLevel', s.weaponLevel);
     if (s.attack !== sprite.getData('attackId')) {
       if (sprite.getData('met')) drawSwing(this.scene, s.weapon, this.x, this.y, this.facingDir, this.y + 40);
       sprite.setData('attackId', s.attack);
