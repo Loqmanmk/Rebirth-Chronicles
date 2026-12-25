@@ -1,3 +1,4 @@
+import { EMOTES, emotesOwned } from '../items/emotes';
 import { MAX_WEAPON_LEVEL, WEAPONS, weaponLevel } from '../items/weapons';
 import type { Memory } from '../story/memory';
 import { dishesCooked, RECIPES } from './cooking';
@@ -102,6 +103,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'fashion', name: 'Fashion Star', desc: 'Own 5 things from the clothes market', value: (m) => countFlags(m, 'own_'), goal: 5, gold: 100 },
   { id: 'arms', name: 'Weapon Master', desc: 'Own 5 weapons from the weapon market', value: (m) => countFlags(m, 'wpn_'), goal: 5, gold: 150 },
   { id: 'smith', name: 'Living Legend', desc: 'Bring a weapon to level 5', value: (m) => Math.max(...WEAPONS.map((w) => weaponLevel(m, w.id))), goal: MAX_WEAPON_LEVEL, gold: 200 },
+  { id: 'dances', name: 'Dance Star', desc: 'Find every dance in the daily chests', value: (m) => emotesOwned(m).length, goal: EMOTES.length, gold: 200 },
+  { id: 'chests', name: 'What Is Inside?', desc: 'Open 7 daily chests', value: (m) => m.num('chests'), goal: 7, gold: 100 },
   { id: 'photo', name: 'Say Cheese', desc: 'Take a picture in photo mode (V)', value: (m) => m.num('photos'), goal: 1, gold: 20 },
   { id: 'daily', name: 'Daily Hero', desc: 'Complete 10 daily quests', value: (m) => m.num('dailyDone'), goal: 10, gold: 120 },
   { id: 'loyal', name: 'Loyal Friend', desc: 'Play 7 days in a row', value: (m) => m.num('loginStreak'), goal: 7, gold: 150 },

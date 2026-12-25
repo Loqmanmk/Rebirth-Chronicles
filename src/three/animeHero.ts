@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import type { VRM, VRMHumanBoneName } from '@pixiv/three-vrm';
-import { outfitOf, wornBy, type Dye, type Worn } from '../items/clothes';
+import { outfitOf, wornBy, type Dye, type OutfitId, type Worn } from '../items/clothes';
 import { memory } from '../story/memory';
+import type { Bend } from './dances';
 import { toon, type CharRig } from './models';
 
 /**
@@ -23,16 +24,28 @@ export const HEROES = [
 ] as const;
 export type HeroId = (typeof HEROES)[number]['id'];
 
+/** clothes without a hero: only the body of these files is used */
+const EXTRA_CLOTHES: { id: OutfitId; file: string }[] = [
+  { id: 'boy3', file: 'characters/outfit-boy3.vrm' },
+  { id: 'girl3', file: 'characters/outfit-girl3.vrm' },
+];
+
 /** How the clothes of a hero change the way they move. */
 interface Clothes {
   /** kneels (short coat or dress) instead of sitting legs forward */
   kneels?: boolean;
   /** wide dress: smaller steps, and tights of this colour under it */
   tights?: string;
+  /** colour of the white trousers (they look like bare legs under warm light), and where they are painted in the picture */
+  trousers?: { colour: string; from: number; to: number };
+  /** a hood: the hair is tucked inside */
+  hood?: boolean;
 }
-const CLOTHES: Partial<Record<HeroId, Clothes>> = {
+const CLOTHES: Partial<Record<OutfitId, Clothes>> = {
   girl: { kneels: true },
   girl2: { kneels: true, tights: '#4a3a72' },
+  girl3: { kneels: true, hood: true, trousers: { colour: '#5a6080', from: 0.08, to: 0.251 } },
+  boy3: { trousers: { colour: '#4a506c', from: 0.33, to: 0.499 } },
 };
 
 const KEY = 'rebirth-anime-hero';
@@ -96,7 +109,7 @@ export function changeHero(d: number): void {
 const loaded = new Map<string, AnimeHero | 'failed' | null>();
 
 /** A hero ready to wear, or null: classic, or still downloading (the simple hero is shown meanwhile). */
-function fetchHero(who: string, { id, file }: (typeof HEROES)[number], part: 'all' | 'clothes' = 'all'): AnimeHero | null {
+function fetchHero(who: string, { id, file }: { id: HeroId | OutfitId; file: string }, part: 'all' | 'clothes' = 'all'): AnimeHero | null {
   if (!file) return null;
   // two players can choose the same hero: each one needs a body of their own
   const key = `${who}:${id}`;
@@ -115,7 +128,7 @@ function fetchHero(who: string, { id, file }: (typeof HEROES)[number], part: 'al
   return hero === 'failed' ? null : (hero ?? null);
 }
 
-const byId = (id: HeroId) => HEROES.find((h) => h.id === id) ?? HEROES[0];
+const byId = (id: HeroId | OutfitId) => HEROES.find((h) => h.id === id) ?? EXTRA_CLOTHES.find((c) => c.id === id) ?? HEROES[0];
 
 /** The hero, dressed. Clothes of another hero: that hero's body, with this one's head on it. */
 function dressed(who: 'me' | 'friend', id: HeroId, worn: Worn | null): AnimeHero | null {
@@ -136,7 +149,7 @@ export function animeHero(trying?: Worn): AnimeHero | null {
 }
 
 /** Another hero's clothes for the player: still downloading, or no internet? */
-export function clothesState(set: HeroId): 'ready' | 'loading' | 'failed' {
+export function clothesState(set: OutfitId): 'ready' | 'loading' | 'failed' {
   if (set === current().id) return 'ready';
   const h = loaded.get('me:clothes:' + set);
   return h === 'failed' ? 'failed' : h ? 'ready' : 'loading';
@@ -166,7 +179,7 @@ export function retryHeroes(): void {
   for (const [key, h] of loaded) if (h === 'failed') loaded.delete(key);
 }
 
-async function load(id: HeroId, file: string, part: 'all' | 'clothes'): Promise<AnimeHero> {
+async function load(id: HeroId | OutfitId, file: string, part: 'all' | 'clothes'): Promise<AnimeHero> {
   const [{ GLTFLoader }, { VRMLoaderPlugin, VRMUtils }] = await Promise.all([
     import('three/examples/jsm/loaders/GLTFLoader.js'),
     import('@pixiv/three-vrm'),
@@ -176,7 +189,7 @@ async function load(id: HeroId, file: string, part: 'all' | 'clothes'): Promise<
   const gltf = await loader.loadAsync(import.meta.env.BASE_URL + file);
   const vrm = gltf.userData.vrm as VRM;
   VRMUtils.removeUnnecessaryVertices(gltf.scene);
-  return new AnimeHero(vrm, CLOTHES[id] ?? {}, part);
+  return new AnimeHero(vrm, CLOTHES[id as OutfitId] ?? {}, part);
 }
 
 /** Changes the colours of the painted clothes on the graphics card (see Dye). */
@@ -197,6 +210,26 @@ const DYE_CODE = /* glsl */ `
 }
 `;
 
+/**
+ * Hair under a hood: pushed inside it, and hidden below the collar. It is done on the T-pose,
+ * before the hair moves; sizes in metres, measured from the head bone.
+ */
+const TUCK_VERTEX = /* glsl */ `
+#include <begin_vertex>
+vTuck = 0.0;
+if (hood > 0.5) {
+  vec3 q = transformed - headAt;
+  float up = clamp((q.y - 0.08) / 0.17, 0.0, 0.97);
+  vec2 room = vec2(0.112, q.z < 0.0 ? 0.13 : 0.12) * sqrt(1.0 - up * up);
+  // round at the back; squarer in front, or the corners of the fringe go inside the forehead
+  float square = q.z < 0.0 ? 2.0 : 3.0;
+  vec2 far = pow(abs(q.xz) / room, vec2(square));
+  q.xz /= max(1.0, pow(far.x + far.y, 1.0 / square));
+  vTuck = step(q.y, -0.07);
+  transformed = q + headAt;
+}
+`;
+
 export class AnimeHero {
   /** the simple hero it is dressed on */
   rig: CharRig | null = null;
@@ -206,6 +239,7 @@ export class AnimeHero {
   private outfit: AnimeHero | null = null;
   private paint = { dye: { value: new THREE.Vector3(0, 1, 1) }, dyeTint: { value: new THREE.Color(1, 1, 1) } };
   private dyed: Dye | null = null;
+  private tuck = { hood: { value: 0 }, headAt: { value: new THREE.Vector3() } };
   private last = new THREE.Vector3();
   private down = new THREE.Quaternion();
   private axisZ = new THREE.Vector3(0, 0, 1);
@@ -228,7 +262,7 @@ export class AnimeHero {
       if (j.bone.name.includes('CoatSkirt')) j.settings.stiffness *= 1.8;
     });
     vrm.scene.updateMatrixWorld(true);
-    const height = this.bone('head')!.getWorldPosition(new THREE.Vector3()).y;
+    const height = this.bone('head')!.getWorldPosition(this.tuck.headAt.value).y;
     // a little taller than the round villagers, with a slightly bigger head: easier to see from far
     vrm.scene.scale.setScalar(1.62 / height);
     this.legs = (this.bone('leftUpperLeg')!.getWorldPosition(new THREE.Vector3()).y * 1.62) / height;
@@ -238,6 +272,8 @@ export class AnimeHero {
       hand.add(this.grips[side]);
     }
     const ghost = new THREE.MeshBasicMaterial({ color: 0x8a6ad8, depthFunc: THREE.GreaterDepth, depthWrite: false });
+    const hairGhost = this.tucked(ghost.clone());
+    const hairShadow = this.tucked(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
     const painted = new Map<THREE.Material, THREE.Material>();
     const skins: THREE.SkinnedMesh[] = [];
     vrm.scene.traverse((o) => {
@@ -256,6 +292,9 @@ export class AnimeHero {
         continue;
       }
       if (clothes.tights && [s.material].flat().some((m) => m.name.includes('Body_00_SKIN'))) this.paintLegs(s, clothes.tights);
+      if (clothes.trousers && [s.material].flat().some((m) => m.name.includes('CLOTH'))) this.paintTrousers(s, clothes.trousers);
+      const hair = [s.material].flat().some((m) => m.name.includes('HAIR'));
+      if (hair) s.customDepthMaterial = hairShadow;
       s.castShadow = true;
       // its size changes with the pose: always draw it
       s.frustumCulled = false;
@@ -281,7 +320,7 @@ export class AnimeHero {
                 'uniform vec3 dye;\nuniform vec3 dyeTint;\n' + shader.fragmentShader.replace('#include <map_fragment>', DYE_CODE);
             };
             mat.customProgramCacheKey = () => 'dyed clothes';
-          }
+          } else if (old.name.includes('HAIR')) this.tucked(mat);
           painted.set(old, mat);
           old.dispose();
         }
@@ -290,13 +329,27 @@ export class AnimeHero {
       s.material = Array.isArray(s.material) ? s.material.map(paint) : paint(s.material);
       if (s.morphTargetInfluences?.length) continue;
       // the violet outline behind houses and trees
-      const g = new THREE.SkinnedMesh(s.geometry, ghost);
+      const g = new THREE.SkinnedMesh(s.geometry, hair ? hairGhost : ghost);
       g.bind(s.skeleton, s.bindMatrix);
       g.name = 'silhouette';
       g.renderOrder = 1;
       g.frustumCulled = false;
       s.add(g);
     }
+  }
+
+  /** Makes a hair material fit under a hood (see TUCK_VERTEX). */
+  private tucked<T extends THREE.Material>(mat: T): T {
+    mat.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, this.tuck);
+      shader.vertexShader =
+        'uniform float hood;\nuniform vec3 headAt;\nvarying float vTuck;\n' + shader.vertexShader.replace('#include <begin_vertex>', TUCK_VERTEX);
+      shader.fragmentShader =
+        'varying float vTuck;\n' +
+        shader.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n  if (vTuck > 0.0) discard;');
+    };
+    mat.customProgramCacheKey = () => 'hair under a hood';
+    return mat;
   }
 
   /** Tights: colours the skin that follows the leg bones. */
@@ -311,6 +364,17 @@ export class AnimeHero {
       if (onLeg > 0.3) colour.toArray(colours, v * 3);
     }
     skin.geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  }
+
+  /** Trousers have their own corner of the painted clothes: that is how they are found. */
+  private paintTrousers(cloth: THREE.SkinnedMesh, { colour: hex, from, to }: NonNullable<Clothes['trousers']>): void {
+    const { uv } = cloth.geometry.attributes;
+    const colour = new THREE.Color(hex);
+    const colours = new Float32Array(uv.count * 3).fill(1);
+    for (let v = 0; v < uv.count; v++) {
+      if (uv.getX(v) <= 0.25 && uv.getY(v) > from && uv.getY(v) < to) colour.toArray(colours, v * 3);
+    }
+    cloth.geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
   }
 
   private bone(name: VRMHumanBoneName): THREE.Object3D | null {
@@ -341,6 +405,7 @@ export class AnimeHero {
     if (outfit !== this.outfit) {
       this.outfit?.vrm.scene.removeFromParent();
       this.outfit = outfit;
+      this.tuck.hood.value = outfit?.clothes.hood ? 1 : 0;
       this.vrm.scene.traverse((o) => {
         if (o.userData.clothes === true) o.visible = outfit === null;
       });
@@ -442,7 +507,8 @@ export class AnimeHero {
       for (const side of ['left', 'right'] as const) this.bone(`${side}UpperLeg`)?.quaternion.slerp(STRAIGHT, 0.4);
     }
     // knees bend while the leg comes forward
-    const knee = (forward: number) => (sitting ? 0.12 : walking ? 0.12 + 0.95 * Math.max(0, forward) : 0.02);
+    const bend = rig.root.userData.bend as Bend | undefined;
+    const knee = (forward: number) => (bend ? bend.knee : sitting ? 0.12 : walking ? 0.12 + 0.95 * Math.max(0, forward) : 0.02);
     this.turn('leftLowerLeg', knee(-Math.cos(walk)), 0, 0);
     this.turn('rightLowerLeg', knee(Math.cos(walk)), 0, 0);
     const kneeling = sitting && clothes.kneels;
@@ -456,14 +522,14 @@ export class AnimeHero {
     // shorter legs: the body comes down, so the feet stay on the ground
     this.vrm.scene.position.y = sitting && !kneeling ? 0 : -this.legs * (1 - AGES[this.age].leg);
     for (const side of ['left', 'right'] as const) this.turn(`${side}Foot`, kneeling ? 0.9 : 0, 0, 0);
-    const elbow = walking ? 0.55 : 0.18;
+    const elbow = bend?.elbow ?? (walking ? 0.55 : 0.18);
     this.turn('leftLowerArm', 0, -elbow, 0);
     this.turn('rightLowerArm', 0, busy ? 0.1 : elbow, 0);
 
     // body: leans into the walk, breathes when standing
     this.turn('spine', walking ? 0.09 : 0, walking ? Math.sin(walk) * 0.1 : 0, 0);
     this.turn('chest', Math.sin(t * 2.2) * 0.018, 0, 0);
-    this.turn('head', walking ? -0.05 : Math.sin(t * 0.9) * 0.02, walking ? 0 : Math.sin(t * 0.5) * 0.09, rig.head.rotation.z);
+    this.turn('head', (walking ? -0.05 : Math.sin(t * 0.9) * 0.02) + rig.head.rotation.x, bend ? rig.head.rotation.y : walking ? 0 : Math.sin(t * 0.5) * 0.09, rig.head.rotation.z);
 
     // hands: closed around what they hold
     const right = holding > 0 ? 1.25 : 0.3;
@@ -478,8 +544,8 @@ export class AnimeHero {
     // face: a quick blink every few seconds, a smile for pictures
     const face = this.vrm.expressionManager;
     const beat = t % 3.7;
-    const smiling = pose === 'wave' || pose === 'cheer';
-    face?.setValue('blink', !smiling && beat < 0.16 ? Math.sin((beat / 0.16) * Math.PI) : 0);
+    const smiling = pose === 'wave' || pose === 'cheer' || (bend !== undefined && pose !== 'zombie' && pose !== 'robot');
+    face?.setValue('blink', pose === 'zombie' ? 0.65 : !smiling && beat < 0.16 ? Math.sin((beat / 0.16) * Math.PI) : 0);
     face?.setValue('happy', smiling ? 0.8 : 0);
 
     // after a jump to another place, hair and coat start again at rest

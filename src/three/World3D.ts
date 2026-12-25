@@ -18,6 +18,8 @@ import {
 } from './models';
 import { buildTerrain, tileColors } from './terrain3d';
 import { buildModel, hasModel, STATEFUL } from './buildings';
+import type { EmoteId } from '../items/emotes';
+import { poseDance, resetDance } from './dances';
 import { buildMonster, type MonsterRig } from './monsters';
 import { Sky3D } from './sky3d';
 import type { Worn } from '../items/clothes';
@@ -46,7 +48,7 @@ import { Tile } from '../art/textures';
 export interface WorldLink {
   scene: Phaser.Scene;
   map: WorldMap;
-  player: Phaser.Physics.Arcade.Sprite & { dead: boolean; attackId: number; level: number; hp: number; fishing: { x: number; y: number } | null };
+  player: Phaser.Physics.Arcade.Sprite & { dead: boolean; attackId: number; emote: EmoteId | null; level: number; hp: number; fishing: { x: number; y: number } | null };
   enemies: () => Enemy[];
   npcs: () => { spawn: NpcSpawn; sprite: Phaser.GameObjects.Image }[];
   placed: () => { def: MapObject; image: Phaser.GameObjects.Sprite }[];
@@ -64,7 +66,7 @@ export const POSES = [
   { id: 'cheer', name: 'Cheer' },
   { id: 'sit', name: 'Sit' },
 ] as const;
-export type Pose = (typeof POSES)[number]['id'];
+export type Pose = (typeof POSES)[number]['id'] | EmoteId;
 
 const VIEW_KEY = 'rc-view';
 
@@ -854,8 +856,11 @@ export class World3D {
     // facing: from the 2D frame (down / up / side) and the mirror flag
     const frame = obj.frame.name;
     const target = frame.startsWith('up') ? Math.PI : frame.startsWith('side') ? (obj.flipX ? -Math.PI / 2 : Math.PI / 2) : 0;
+    const dance = (isPlayer ? this.link.player.emote : isFriend ? (obj.getData('emote') as EmoteId | null) : null) ?? 'none';
+    const pose: Pose = isPlayer && this.photo ? this.photo.pose : dance;
     const posing = isPlayer && this.photo && this.photo.pose !== 'none';
-    m.yaw = turnTo(m.yaw, posing ? this.photo!.yaw : target, Math.min(1, dt * 16));
+    // (dancers look at the camera)
+    m.yaw = turnTo(m.yaw, posing ? this.photo!.yaw : pose !== 'none' ? 0 : target, Math.min(1, dt * 16));
     rig.root.position.set(x, 0, feetZ);
     rig.root.rotation.set(0, m.yaw, 0);
 
@@ -885,9 +890,9 @@ export class World3D {
     }
     animateRig(rig, m.walk, walking ? 1 : 0, this.time.value + x);
     if (swinging >= 0) poseSwing(rig, weapon.style, swinging, m.left);
-    carryWeapon(rig, swinging >= 0 || (isPlayer && this.photo?.pose === 'hero'));
+    carryWeapon(rig, swinging >= 0 || pose === 'hero');
+    if (isPlayer || isFriend) strikePose(rig, pose, this.time.value);
     if (isPlayer) {
-      strikePose(rig, this.photo?.pose ?? 'none', this.time.value);
       // no violet outline in a picture
       const outline = this.photo === null;
       if (rig.root.userData.outline !== outline) {
@@ -899,7 +904,6 @@ export class World3D {
     }
     if (isPlayer || isFriend) {
       const anime = isPlayer ? animeHero() : friendHero(obj.getData('hero') as HeroId, obj.getData('worn') as Worn | null);
-      const pose = isPlayer ? (this.photo?.pose ?? 'none') : 'none';
       const worn = rig.root.userData.anime as AnimeHero | null | undefined;
       if (worn && (worn !== anime || worn.rig !== rig)) {
         // another hero was chosen, or the creator borrowed this one: build a new body at the next frame
@@ -1395,6 +1399,7 @@ export function strikePose(rig: CharRig, pose: Pose, t: number): void {
   rig.root.userData.posed = pose !== 'none';
   const { armL, armR, legL, legR, body } = rig;
   armL.rotation.z = armR.rotation.z = 0;
+  resetDance(rig);
   // free hands, except for the hero pose
   for (const part of [...armR.children, ...armL.children]) if (part instanceof THREE.Group) part.visible = pose === 'none' || pose === 'hero';
   if (pose === 'none') return;
@@ -1417,7 +1422,7 @@ export function strikePose(rig: CharRig, pose: Pose, t: number): void {
     legL.rotation.x = legR.rotation.x = -1.45;
     body.position.y = -0.5;
     armL.rotation.x = armR.rotation.x = -0.55;
-  }
+  } else poseDance(rig, pose, t);
 }
 
 /** A violet silhouette shows the hero when a house or tree is in front of them. */

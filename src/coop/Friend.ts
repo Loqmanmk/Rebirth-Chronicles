@@ -3,6 +3,7 @@ import { ensureFriendLook } from '../art/playerLook';
 import type { FriendInfo } from '../online/coop';
 import type { Weapon } from '../items/weapons';
 import { drawSwing } from '../entities/swing';
+import type { EmoteId } from '../items/emotes';
 import { PETS } from '../story/pets';
 import { use3D } from '../three/World3D';
 import { STAGE_SKIN, stageForLevel } from '../systems/progression';
@@ -27,6 +28,7 @@ export interface FriendState {
   busy: boolean;
   dead: boolean;
   pet: string | null;
+  emote: EmoteId | null;
 }
 
 /**
@@ -38,6 +40,7 @@ export class Friend {
   y: number;
   dead = false;
   busy = false;
+  emote: EmoteId | null = null;
   facingDir = DIRS[1];
   /** (the spell effects read this) */
   readonly stats = { magic: 0 };
@@ -87,13 +90,15 @@ export class Friend {
     if (far > 1.2) this.movedAt = now;
     this.dead = s.dead;
     this.busy = s.busy;
+    this.emote = s.dead ? null : s.emote;
     this.facingDir = DIRS[s.dir];
 
     const sprite = this.sprite;
     const side = s.dir === 0 || s.dir === 2;
     sprite.setPosition(this.x, this.y).setDepth(this.y + 8).setFlipX(s.dir === 2);
     sprite.anims.play(`${skin}-${now - this.movedAt < 120 ? 'walk' : 'idle'}-${side ? 'side' : s.dir === 3 ? 'up' : 'down'}`, true);
-    sprite.setAngle(s.dead ? 90 : 0);
+    sprite.setAngle(s.dead ? 90 : this.emote && !use3D() ? Math.sin(now / 90) * 14 : 0);
+    sprite.setData('emote', this.emote);
     sprite.setData('weapon', s.weapon.id);
     sprite.setData('weaponLevel', s.weaponLevel);
     if (s.attack !== sprite.getData('attackId')) {

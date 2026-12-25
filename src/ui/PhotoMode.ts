@@ -3,7 +3,8 @@ import { heroName } from '../art/playerLook';
 import { sound } from '../audio/sound';
 import { memory } from '../story/memory';
 import { clockNow } from '../systems/clock';
-import { POSES, type Pose, type World3D } from '../three/World3D';
+import { emotesOwned } from '../items/emotes';
+import { POSES, type World3D } from '../three/World3D';
 import type { WorldMap } from '../world/types';
 
 /**
@@ -26,6 +27,9 @@ export interface PhotoTarget {
   view: World3D | null;
   map: WorldMap;
 }
+
+/** the photo poses, then the dances you own */
+const posesNow = () => [...POSES, ...emotesOwned(memory).filter((e) => !POSES.some((p) => p.id === e.id))];
 
 export class PhotoMode {
   active = false;
@@ -195,15 +199,15 @@ export class PhotoMode {
       b.textContent = text;
       b.style.display = show ? '' : 'none';
     };
-    set('pose', `Pose: ${POSES[this.pose].name} (P)`, this.view !== null);
+    set('pose', `Pose: ${posesNow()[this.pose].name} (P)`, this.view !== null);
     set('filter', `Filter: ${this.filters[this.filter].name} (F)`, this.filters.length > 1);
   }
 
   private nextPose(): void {
     const v = this.view?.photo;
     if (!v) return;
-    this.pose = (this.pose + 1) % POSES.length;
-    v.pose = POSES[this.pose].id as Pose;
+    this.pose = (this.pose + 1) % posesNow().length;
+    v.pose = posesNow()[this.pose].id;
     sound.sfx('select');
     this.labels();
   }

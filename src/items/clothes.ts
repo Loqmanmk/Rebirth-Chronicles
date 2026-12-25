@@ -7,7 +7,8 @@ import type { HeroId } from '../three/animeHero';
  * Every outfit exists in several colours.
  */
 
-export type OutfitId = Exclude<HeroId, 'classic'>;
+/** (boy3, girl3... are only clothes: nobody comes with them, they are bought) */
+export type OutfitId = Exclude<HeroId, 'classic'> | 'boy3' | 'girl3';
 
 /** A colour: how the painted clothes are changed when they are drawn. */
 export interface Dye {
@@ -27,6 +28,8 @@ export interface Outfit {
   id: OutfitId;
   name: string;
   body: 'girl' | 'boy';
+  /** diamonds, when it is not a hero's own outfit (see items/market.ts) */
+  price?: number;
   dyes: Dye[];
 }
 
@@ -81,6 +84,34 @@ export const CLOTHES_SETS: Outfit[] = [
       { name: 'Violet', swatch: '#8a4ad0', hue: 280 },
       { name: 'Sunrise', swatch: '#f0923a', hue: 32, gamma: 0.7 },
       { name: 'Shadow', swatch: '#5a5660', sat: 0.08 },
+    ],
+  },
+  {
+    id: 'girl3',
+    name: 'Snow bear',
+    body: 'girl',
+    price: 20,
+    dyes: [
+      { name: 'Ice bear', swatch: '#bfeaf4', sat: 1.5, gamma: 1.9, tint: '#d4ecff' },
+      { name: 'Honey bear', swatch: '#f0c070', hue: 180, sat: 1.6, gamma: 1.8, tint: '#ffd9a0' },
+      { name: 'Strawberry', swatch: '#f4a8c0', hue: 160, sat: 1.6, gamma: 1.8, tint: '#ffc8da' },
+      { name: 'Mint', swatch: '#a8e8c0', hue: -45, sat: 1.6, gamma: 1.8, tint: '#c4f4d2' },
+      { name: 'Lavender', swatch: '#c4b0f4', hue: 65, sat: 1.6, gamma: 1.8, tint: '#d4c4ff' },
+      { name: 'Midnight bear', swatch: '#4a4668', sat: 1.2, gamma: 2, tint: '#6a6496' },
+    ],
+  },
+  {
+    id: 'boy3',
+    name: 'Royal captain',
+    body: 'boy',
+    price: 20,
+    dyes: [
+      { name: 'Royal red', swatch: '#8a2430' },
+      { name: 'Ocean blue', swatch: '#2a58a8', hue: 220 },
+      { name: 'Emerald', swatch: '#2a8a54', hue: 130 },
+      { name: 'Amethyst', swatch: '#7a3ab0', hue: 285 },
+      { name: 'Silver wolf', swatch: '#a8acb8', sat: 0.15, gamma: 0.55, tint: '#a8bce8' },
+      { name: 'Snow prince', swatch: '#eef0f6', hue: 215, gamma: 0.42, tint: '#dce8ff' },
     ],
   },
 ];

@@ -20,7 +20,7 @@ export function welcomeGift(m: Memory): number {
   m.set('gemGift');
   for (const { id } of CLOTHES_SETS) {
     if (!m.has('wear_' + id)) continue;
-    const worn = wornBy(m, id)!;
+    const worn = wornBy(m, id as HeroId)!;
     if (worn.set !== id) m.set('own_' + worn.set);
     if (worn.dye >= FREE_DYES) m.set(`own_${worn.set}:${worn.dye}`);
   }
@@ -55,7 +55,8 @@ export interface ShopItem {
 const FREE_DYES = 2;
 const DYE_PRICES: Price[] = [{ gold: 120 }, { gold: 180 }, { diamond: 5 }, { diamond: 8 }];
 const CLASSIC_PRICES: Price[] = [{ gold: 100 }, { gold: 150 }, { gold: 200 }, { diamond: 3 }, { diamond: 5 }, { diamond: 8 }];
-const OUTFIT_PRICE: Price = { diamond: 15 };
+/** another hero's outfit (the ones nobody comes with have their own price, see items/clothes.ts) */
+const OUTFIT_PRICE = 15;
 
 export function ownsSet(m: Memory, hero: OutfitId, set: OutfitId): boolean {
   return set === hero || m.has('own_' + set);
@@ -90,7 +91,7 @@ export function marketFor(hero: HeroId): ShopItem[] {
       needs: set.id === hero ? undefined : set.id,
     }));
     if (set.id === hero) return colours;
-    return [{ id: 'own_' + set.id, name: set.name, swatch: set.dyes[0].swatch, price: OUTFIT_PRICE, whole: true, worn: { set: set.id, dye: 0 } }, ...colours];
+    return [{ id: 'own_' + set.id, name: set.name, swatch: set.dyes[0].swatch, price: { diamond: set.price ?? OUTFIT_PRICE }, whole: true, worn: { set: set.id, dye: 0 } }, ...colours];
   });
 }
 

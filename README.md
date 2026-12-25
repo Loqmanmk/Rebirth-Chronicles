@@ -38,6 +38,7 @@ Without it the game works as guest only.
 - Fish (facing water, lava, the void or the sky) and cook (at a pot): E
 - Decorate (at your Homestead): B
 - Photo mode (free camera, poses, filters, saves a picture): V
+- Dance (funny moves; more are found in the daily chest): L
 - Play with a friend (invite, join with a code): O, quick words while playing together: 6 to 0
 - Your pet (look after it, change companion, new name): P
 - Music on/off: M, sound effects on/off: N
@@ -78,7 +79,7 @@ point of the story (with the right level, spells, guild and items). It is not in
 ### More to make the world alive (and to play with friends)
 
 - [x] Step 14 — Day and night, 4 seasons, weather (rain, storms, snow, fog), Winter Festival and Harvest Night (real calendar)
-- [x] Step 15 — 56 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
+- [x] Step 15 — 58 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
 - [x] Step 16 — Friendships with 17 people (T): chat, one gift a day, hearts and secrets; 8 side missions; wildflowers to pick
 - [x] Step 17 — Four pets to befriend (P): fox pup, baby slime, library owl, baby drake. They follow you, fight, grow, and each has a talent
 - [x] Step 18 — Fishing (12 fish in water, lava, the void and the sky) and cooking (6 recipes, meals that make you stronger for a while)
@@ -90,11 +91,12 @@ point of the story (with the right level, spells, guild and items). It is not in
 
 ### The best version: a lobby, markets and weapons
 
-- [x] Step 24 — The lobby: before playing you see your hero, turn them 360°, change their clothes (4 outfits, 6 colours each), see today's quests, and press PLAY
+- [x] Step 24 — The lobby: before playing you see your hero, turn them 360°, change their clothes (6 outfits, 6 colours each), see today's quests, and press PLAY
 - [x] Step 25 — Diamonds (with gold as the coins) from missions, daily quests, bosses, treasures and achievements, and the clothes market in the lobby: try anything on before you buy. Diamonds are only earned by playing. Prices: `src/items/market.ts`
 - [x] Step 26 — The weapon market: 7 new weapons (daggers, spear, staff, axe, hammer, scythe... and a fish), each with its own speed, reach and moves. Change weapon with X or in the lobby. Numbers and prices: `src/items/weapons.ts`
 - [x] Step 27 — Weapon levels 1 to 5: more damage, faster, and a light in 3D from level 3. Paid with gold (and diamonds for the last two) in the market, when the hero is old enough. Prices: `WEAPON_LEVELS` in `src/items/weapons.ts`
-- [ ] Step 28 — New complete outfits made in VRoid Studio, sold in the market
+- [x] Step 28 — New complete outfits made in VRoid Studio, sold in the market: the Snow bear (girls, with a hood and ears) and the Royal captain (boys), 6 colours each. To add one: a `.vrm` in `public/characters/`, a line in `EXTRA_CLOTHES` (`src/three/animeHero.ts`) and its colours in `src/items/clothes.ts`
+- [x] Step 29 — A daily surprise chest in the lobby (gold, diamonds, a new dance or a new colour; every 7th one always has something new) and 10 funny emotes with L: villagers answer, and a friend in co-op sees them. Chances: `src/systems/chest.ts`. To add a dance: a line in `src/items/emotes.ts` and its moves in `src/three/dances.ts`
 
 ## Project structure
 
@@ -124,6 +126,8 @@ src/
   systems/clock.ts     time of day, seasons, weather, festivals
   systems/achievements.ts  achievements, daily quests, login reward
   ui/ProgressPanel.ts  the Your Journey page (H)
+  systems/chest.ts     the daily chest: chances and prizes (ui/DailyChest.ts shows it in the lobby)
+  items/emotes.ts      the dances (three/dances.ts moves them, world/EmoteShow.ts plays them, ui/EmotePanel.ts is the list)
   three/sky3d.ts       sky, sun and moon, rain and snow, seasons in 3D
   world/festivals.ts   festival decorations
   story/friends.ts     friendships, gifts and side missions

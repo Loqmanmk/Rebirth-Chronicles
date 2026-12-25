@@ -606,6 +606,7 @@ const B: Record<string, Builder> = {
     const lid = new THREE.Group();
     lid.position.set(0, 0.5, -0.62);
     add(lid, new THREE.CylinderGeometry(0.28, 0.28, 0.9, 10, 1, false, 0, Math.PI), '#9a6a40', 0, 0, 0.27, 0, 0, Math.PI / 2);
+    add(lid, box(0.88, 0.03, 0.54), '#6a4028', 0, 0, 0.27);
     lid.rotation.x = open ? -1.6 : 0;
     g.add(lid);
     if (open) add(g, ball(0.2, 8), glow('#ffe68a', 0.7), 0, 0.55, -0.35);

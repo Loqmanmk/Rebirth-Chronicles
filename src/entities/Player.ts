@@ -1,4 +1,5 @@
 import Phaser from 'phaser';
+import type { EmoteId } from '../items/emotes';
 import { sound } from '../audio/sound';
 import { consume, touch } from '../input/touch';
 import { SPELLS, SPELL_BY_ID, type SpellDef, type SpellId } from '../magic/spells';
@@ -59,6 +60,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   fishing: { x: number; y: number } | null = null;
   /** true while talking: no control, cannot be hurt */
   busy = false;
+  /** the dance going on (world/EmoteShow.ts) */
+  emote: EmoteId | null = null;
 
   maxMana = this.stats.maxMana;
   mana = this.maxMana;

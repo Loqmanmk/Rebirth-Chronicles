@@ -31,6 +31,8 @@ import { HomeDecor } from '../world/HomeDecor';
 import { goldScale, hasPower } from '../systems/rebirth';
 import { coop } from '../online/coop';
 import { CoopWorld, landNextToFriend } from '../coop/CoopWorld';
+import { EmoteShow } from '../world/EmoteShow';
+import type { EmoteId } from '../items/emotes';
 import { BuriedTreasure } from '../world/BuriedTreasure';
 import type { PhotoTarget } from '../ui/PhotoMode';
 import { visitorsToday } from '../world/visitors';
@@ -148,6 +150,7 @@ export class WorldScene extends Phaser.Scene {
   private world3d: World3D | null = null;
   /** the friend and the shared monsters */
   private coop!: CoopWorld;
+  private emotes!: EmoteShow;
   private nextClockPublish = 0;
   /** achievements, daily quests and gifts waiting to be shown (one at a time) */
   private rewards: Reward[] = [];
@@ -343,6 +346,7 @@ export class WorldScene extends Phaser.Scene {
 
     // --- magic
     this.coop = this.makeCoop();
+    this.emotes = new EmoteShow(this, this.player, () => this.npcs, () => this.coop);
     const caster = new SpellCaster(this, this.player, this.enemies, this.solids, this.ground, (e, dmg, x, y, opts) =>
       this.hitEnemy(e, dmg, x, y, opts),
     );
@@ -453,6 +457,7 @@ export class WorldScene extends Phaser.Scene {
     }
     this.player.update(delta);
     this.coop.update(delta);
+    this.emotes.update();
     // (a shared monster may just have been taken away)
     for (const enemy of this.enemies) if (enemy.active) enemy.tick(delta, this.coop.targetFor(enemy));
     this.resolveSwordHits();
@@ -788,6 +793,11 @@ export class WorldScene extends Phaser.Scene {
     }
     const f = this.coop.here;
     if (f) (this.player.body as Phaser.Physics.Arcade.Body).reset(f.x, f.y);
+  }
+
+  /** A dance (L). */
+  playEmote(id: EmoteId): void {
+    this.emotes.play(id);
   }
 
   /** One of the short co-op phrases. */

@@ -2,8 +2,9 @@ import Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { OUTFITS, TROUSERS, ensurePlayerLook, heroName, lookFromMemory, saveLook, type Look } from '../art/playerLook';
 import { playerGuild, GUILD_BY_ID } from '../guilds/guilds';
-import { outfitOf, outfitsFor, putOn, wornBy, type OutfitId } from '../items/clothes';
+import { outfitOf, outfitsFor, putOn, wornBy } from '../items/clothes';
 import { DIAMONDS } from '../items/diamonds';
+import { EMOTES, emotesOwned } from '../items/emotes';
 import { buy, marketFor, ownsClassic, ownsDye, ownsSet, shopState, upgradeMarket, weaponMarket, welcomeGift, type ShopItem } from '../items/market';
 import {
   WEAPONS, awakeLevel, cleanWeapon, heldWeapon, holdWeapon, levelText, ownsWeapon,
@@ -17,12 +18,16 @@ import { blessings } from '../story/chapter4';
 import { STAGE_SKIN, ageForLevel, stageForLevel, statsFor } from '../systems/progression';
 import { lifeNumber, rebirthCards } from '../systems/rebirth';
 import { readSave, writeSave } from '../systems/save';
-import { animeOn, clothesState, heroFailed, heroId, retryHeroes, type HeroAge } from '../three/animeHero';
+import { animeOn, clothesState, heroFailed, heroId, type HeroId, retryHeroes, type HeroAge } from '../three/animeHero';
 import { LobbyStage } from '../three/lobbyStage';
-import { use3D } from '../three/World3D';
+import { use3D, type Pose } from '../three/World3D';
+import { DailyChest } from '../ui/DailyChest';
+import type { Prize } from '../systems/chest';
 
 const FONT = 'Georgia, "Times New Roman", serif';
 const PANEL = { x: 668, w: 272 };
+/** lines of a long market list */
+const ROWS = 9;
 /** the part of the screen where the hero can be turned */
 const STAGE_AREA = { x: 250, y: 50, w: 410, h: 440 };
 
@@ -67,7 +72,8 @@ const LINES = [
  * The page before the game: see your hero, turn them all the way around, change their clothes and weapon, then PLAY.
  * The market opens here too: click something and the hero tries it on, before you buy.
  * Mouse / finger: drag the hero, wheel to come closer, tap them for a surprise.
- * Keys: Up/Down a line, Left/Right change it, A/D turn, Enter to play (or buy), Esc back. In the market, Left/Right: clothes, weapons or upgrades.
+ * A surprise chest waits next to the hero, once a day.
+ * Keys: Up/Down a line, Left/Right change it, A/D turn, C the daily chest, L a dance, Enter to play (or buy), Esc back. In the market, Left/Right: clothes, weapons or upgrades.
  */
 export class LobbyScene extends Phaser.Scene {
   private mode: LobbyData['mode'] = 'new';
@@ -88,12 +94,14 @@ export class LobbyScene extends Phaser.Scene {
   private marketBox!: Phaser.GameObjects.Rectangle;
   private selected = PLAY;
   /** the market, while it is open */
-  private shop: { tab: Tab; items: ShopItem[]; at: number; view: Phaser.GameObjects.Container } | null = null;
+  private shop: { tab: Tab; items: ShopItem[]; at: number; first: number; view: Phaser.GameObjects.Container } | null = null;
   private wallet: Phaser.GameObjects.Text[] = [];
   /** today's quests; the market shows how to earn diamonds there */
   private questPart: Phaser.GameObjects.GameObject[] = [];
   private tipPart: Phaser.GameObjects.GameObject[] = [];
   private openMarket = false;
+  private chest!: DailyChest;
+  private danceNo = 0;
   private leaving = false;
   private dragged = 0;
   private lineNo = 0;
@@ -153,11 +161,12 @@ export class LobbyScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setVisible(false);
 
+    this.listen();
+    this.chest = new DailyChest(this, { stage: this.stage, hero: () => (use3D() ? heroId() : 'classic'), won: (p) => this.won(p) });
     const gift = welcomeGift(memory);
     this.drawHeroCard(level, stage, save?.player.known.length ?? 0);
     this.drawWardrobe();
     this.drawPlay();
-    this.listen();
     if (gift) {
       this.save();
       this.time.delayedCall(700, () => this.say(`A gift for you: ${gift} diamonds!\nTry the market: clothes and weapons.`, 5000));
@@ -165,7 +174,7 @@ export class LobbyScene extends Phaser.Scene {
     if (this.openMarket) this.enterMarket();
 
     this.add
-      .text(455, height - 22, `Drag to turn your hero  ·  ${!use3D() ? '' : isTouchDevice() ? 'two fingers to come closer  ·  ' : 'wheel to come closer  ·  '}tap to say hello`, { fontFamily: FONT, fontSize: '13px', color: '#e8e0f0' })
+      .text(455, height - 22, `Drag to turn your hero  ·  ${!use3D() ? '' : isTouchDevice() ? 'two fingers to come closer  ·  ' : 'wheel to come closer  ·  '}tap to say hello or dance`, { fontFamily: FONT, fontSize: '13px', color: '#e8e0f0' })
       .setOrigin(0.5)
       .setShadow(0, 2, '#07061a', 4, true, true);
     sound.music('title');
@@ -227,7 +236,7 @@ export class LobbyScene extends Phaser.Scene {
 
   private drawTips(y: number): void {
     const before = this.children.list.length;
-    this.box(18, y, 228, 206);
+    this.box(18, y, 228, 226);
     this.label(30, y + 8, 'How to earn diamonds', 16, '#8ff0ff');
     const tips = [
       ['Beat a boss for the first time', '3 to 8'],
@@ -235,6 +244,7 @@ export class LobbyScene extends Phaser.Scene {
       ['Finish a guild mission', String(DIAMONDS.guildMission)],
       ["All of today's quests", String(DAILY_DIAMONDS)],
       ['Play today', '1'],
+      ['The daily chest', '0 to 5'],
       ['Play 7 days in a row', '5'],
       ['Treasure or Golden Slime', String(DIAMONDS.treasure)],
       ['Big achievements', '1 to 5'],
@@ -284,7 +294,7 @@ export class LobbyScene extends Phaser.Scene {
   private clothesRows(): Row[] {
     const worn = use3D() && animeOn() ? wornBy(memory, heroId()) : null;
     if (worn) {
-      const hero = heroId() as OutfitId;
+      const hero = heroId() as Exclude<HeroId, 'classic'>;
       const sets = outfitsFor(hero);
       const outfit = outfitOf(worn);
       return [
@@ -399,7 +409,7 @@ export class LobbyScene extends Phaser.Scene {
   private enterMarket(id?: string): void {
     if (this.leaving || this.shop) return;
     sound.sfx('confirm');
-    this.shop = { tab: 'clothes', items: [], at: 0, view: this.add.container(0, 0) };
+    this.shop = { tab: 'clothes', items: [], at: 0, first: 0, view: this.add.container(0, 0) };
     this.showMarket(true);
     this.openTab(id?.startsWith('wpn_') ? 'weapons' : 'clothes', id);
   }
@@ -413,6 +423,7 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   private showMarket(on: boolean): void {
+    this.chest.dismiss();
     [...this.rows, this.marketButton, this.play].forEach((o) => o.setVisible(!on));
     this.questPart.forEach((o) => (o as Phaser.GameObjects.Text).setVisible(!on));
     this.tipPart.forEach((o) => (o as Phaser.GameObjects.Text).setVisible(on));
@@ -448,6 +459,11 @@ export class LobbyScene extends Phaser.Scene {
 
   private drawMarket(): void {
     const { tab, items, at, view } = this.shop!;
+    // a long list shows ROWS at a time
+    const long = tab === 'clothes' && items.length > ROWS + 1;
+    const shown = long ? ROWS : items.length;
+    const first = Phaser.Math.Clamp(this.shop!.first, Math.max(0, at - shown + 1), Math.min(at, items.length - shown));
+    this.shop!.first = first;
     view.removeAll(true);
     const { x, w } = PANEL;
     const text = (tx: number, ty: number, s: string, size: number, color: string) => {
@@ -456,7 +472,7 @@ export class LobbyScene extends Phaser.Scene {
       return t;
     };
     const rowH = items.length > 7 && tab !== 'clothes' ? 32 : 36;
-    view.add(this.add.rectangle(x, 14, w, 50 + items.length * rowH, 0x120e24, 0.86).setOrigin(0).setStrokeStyle(1, 0x8ff0ff, 0.8));
+    view.add(this.add.rectangle(x, 14, w, 50 + shown * rowH + (long ? 30 : 0), 0x120e24, 0.86).setOrigin(0).setStrokeStyle(1, 0x8ff0ff, 0.8));
     const tabW = (w - 12) / TABS.length;
     TABS.forEach((t, i) => {
       const on = t === tab;
@@ -468,8 +484,25 @@ export class LobbyScene extends Phaser.Scene {
       view.add(b);
       text(x + 6 + (i + 0.5) * tabW, 36, { clothes: 'Clothes', weapons: 'Weapons', upgrades: 'Upgrade' }[t], 16, on ? '#ffffff' : '#8ff0ff').setOrigin(0.5);
     });
+    if (long) {
+      const y = 58 + shown * rowH + 14;
+      const page = (label: string, side: number, on: boolean, to: number) => {
+        const b = this.add.rectangle(x + 6 + side * (w - 12) * 0.5, y, (w - 12) / 2 - 2, 28, 0xffffff, on ? 0.12 : 0.04).setOrigin(0, 0.5);
+        view.add(b);
+        text(x + 6 + (side + 0.5) * (w - 12) * 0.5, y, label, 14, on ? '#8ff0ff' : '#6a6478').setOrigin(0.5);
+        if (!on) return;
+        b.setInteractive({ useHandCursor: true }).on('pointerdown', () => {
+          sound.sfx('select');
+          this.shop!.first = Phaser.Math.Clamp(to, 0, items.length - ROWS);
+          this.tryOn(to);
+        });
+      };
+      page('▲  Before', 0, first > 0, Math.max(0, first - ROWS));
+      page('More  ▼', 1, first + ROWS < items.length, first + ROWS);
+    }
     items.forEach((item, i) => {
-      const y = 58 + i * rowH + rowH / 2;
+      if (i < first || i >= first + shown) return;
+      const y = 58 + (i - first) * rowH + rowH / 2;
       const state = shopState(memory, item, this.heroLevel);
       const row = this.add.rectangle(x + 6, y, w - 12, rowH - 4, i === at ? 0x4a3a78 : 0xffffff, i === at ? 1 : 0.05).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
       row.on('pointerdown', () => {
@@ -698,6 +731,9 @@ export class LobbyScene extends Phaser.Scene {
       } else if (confirm) this.pay();
       return;
     }
+    if (code === 'KeyC') return this.chest.open();
+    if (code === 'KeyL') return this.dance();
+    if (code === 'Escape' && this.chest.showing) return this.chest.dismiss();
     if (code === 'Escape') return this.leave('back');
     if (code === 'ArrowUp' || code === 'ArrowDown') {
       this.selected = (this.selected + (code === 'ArrowDown' ? 1 : PLAY)) % (PLAY + 1);
@@ -714,12 +750,37 @@ export class LobbyScene extends Phaser.Scene {
   /** The hero answers when you tap them. */
   private greet(): void {
     if (this.leaving) return;
-    const [pose, line] = LINES[this.lineNo++ % LINES.length];
+    // one time out of two, a dance
+    if (this.lineNo++ % 2) return this.dance();
+    const [pose, line] = LINES[(this.lineNo >> 1) % LINES.length];
+    this.perform(pose, line, 2.2);
+  }
+
+  /** The next dance you own (not the simple moves: LINES has those). */
+  private dance(): void {
+    const dances = emotesOwned(memory).slice(3);
+    const e = dances[this.danceNo++ % dances.length];
+    this.perform(e.id, e.line, 3.6);
+  }
+
+  private perform(pose: Pose, line: string, seconds: number): void {
     this.stage?.face(true);
     this.flatYaw = 0;
-    this.stage?.strike(pose, 2.2);
+    this.stage?.strike(pose, seconds);
     sound.sfx('select');
-    this.say(line, 1800);
+    this.say(line, seconds * 1000 - 400);
+  }
+
+  /** What was in the daily chest. */
+  private won(prize: Prize): void {
+    this.save();
+    this.time.delayedCall(550, () => {
+      this.countMoney();
+      this.drawWardrobe();
+      const e = EMOTES.find((o) => o.id === prize.emote);
+      this.stage?.face(true);
+      this.stage?.strike(e?.id ?? 'cheer', e ? 6 : 2.6);
+    });
   }
 
   private say(line: string, ms: number): void {
@@ -740,6 +801,7 @@ export class LobbyScene extends Phaser.Scene {
       this.dragged = 99; // not a tap
     }
     this.pinch = apart;
+    this.chest.show(!this.shop && (this.stage?.zoom ?? 0) < 0.3);
     if (this.stage) {
       const trying = this.shop?.items[this.shop.at].worn;
       this.stage.draw(dt, this.shownLook(), this.shownWeapon(), awakeLevel(memory, this.shownWeapon().id, this.heroLevel), trying);

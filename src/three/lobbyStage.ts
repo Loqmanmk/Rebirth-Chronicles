@@ -48,6 +48,10 @@ export class LobbyStage {
   private shownZoom = 0;
   private flies: THREE.Points;
   private sky: THREE.CanvasTexture;
+  /** the daily chest, in front of the stand (ui/DailyChest.ts) */
+  private chestBox: THREE.Group | null = null;
+  private chestOpen: boolean | null = null;
+  private shaking = 0;
 
   constructor(
     private game: Phaser.Game,
@@ -102,6 +106,25 @@ export class LobbyStage {
     this.scene.add(this.flies);
   }
 
+  chest(open: boolean): void {
+    if (open === this.chestOpen) return;
+    this.chestOpen = open;
+    if (this.chestBox) {
+      this.scene.remove(this.chestBox);
+      clear(this.chestBox);
+    }
+    this.chestBox = buildModel('chest', open ? 'open' : 'closed')!;
+    this.chestBox.position.set(-0.78, -0.16, 0.92);
+    this.chestBox.rotation.y = 0.35;
+    this.chestBox.scale.setScalar(0.45);
+    this.scene.add(this.chestBox);
+  }
+
+  /** Something is moving inside! */
+  shake(): void {
+    this.shaking = 0.6;
+  }
+
   /** Turns to the front, to talk to you. Stops when you turn them yourself. */
   face(on: boolean): void {
     this.facing = on;
@@ -152,6 +175,12 @@ export class LobbyStage {
     carryWeapon(rig, swinging || this.pose === 'hero');
     anime?.update(0, false, this.pose, dt, this.time);
 
+    if (this.chestBox) {
+      this.shaking = Math.max(0, this.shaking - dt);
+      const k = this.shaking / 0.6;
+      this.chestBox.rotation.z = Math.sin(this.time * 38) * 0.09 * k;
+      this.chestBox.position.y = -0.16 + Math.abs(Math.sin(this.time * 19)) * 0.05 * k;
+    }
     this.flies.position.set(Math.sin(this.time * 0.4) * 0.25, Math.sin(this.time * 0.7) * 0.15, 0);
     (this.flies.material as THREE.PointsMaterial).opacity = 0.65 + Math.sin(this.time * 2.1) * 0.3;
 

@@ -19,6 +19,7 @@ import { CONVERSATIONS } from '../story/dialogues';
 import { awakeLevel, heldWeapon, holdWeapon, levelText, nextWeapon } from '../items/weapons';
 import { memory } from '../story/memory';
 import { CoopPanel } from '../ui/CoopPanel';
+import { EmotePanel } from '../ui/EmotePanel';
 import { cannotJoin, friendHearts, friendMap } from '../coop/CoopWorld';
 import { coop, takeInvitation } from '../online/coop';
 import { ALL_MAP_NAMES } from '../world/mapNames';
@@ -106,6 +107,7 @@ export class UIScene extends Phaser.Scene {
   private questBox!: Phaser.GameObjects.Graphics;
   private meditationPending = false;
   private coopPanel!: CoopPanel;
+  private emotes!: EmotePanel;
   /** the friend (or the waiting code) under the hearts */
   private coopLabel!: Phaser.GameObjects.Text;
 
@@ -334,7 +336,7 @@ export class UIScene extends Phaser.Scene {
         height - 124,
         'Move: Arrows / WASD / ZQSD    Run: Shift    Attack: Space / J    Weapon: X    Spell: K / F    Choose: 1-5 / R    Guild: G\n' +
           'Talk: E    Friends: T    Pet: P    Decorate: B    Bag: I    Stats: C    Journey: H    Map: Tab\n' +
-          'Play together: O    Photo: V    Music: M    Sounds: N    Pause: Esc',
+          'Play together: O    Dance: L    Photo: V    Music: M    Sounds: N    Pause: Esc',
         {
           fontFamily: FONT,
           fontSize: '14px',
@@ -448,7 +450,7 @@ export class UIScene extends Phaser.Scene {
     });
     this.workbench = new CraftPanel(this, (gear) => this.game.events.emit('gear-crafted', gear.id));
     this.input.keyboard!.on('keydown-I', () => {
-      if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.workbench.open || this.coopPanel.open) return;
+      if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.workbench.open || this.coopPanel.open || this.emotes.open) return;
       this.bag.toggle();
     });
     // waystone travel list
@@ -467,11 +469,13 @@ export class UIScene extends Phaser.Scene {
       return { level: world.player?.level ?? 1, spells: world.player?.known.size ?? 0, day: clock?.day ?? 1 };
     });
     this.input.keyboard!.on('keydown-H', () => {
-      if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.bag.open || this.workbench.open || this.coopPanel.open || this.pause.open || this.travel.open || this.worldMap.open) return;
+      if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.bag.open || this.workbench.open || this.coopPanel.open || this.pause.open || this.travel.open || this.worldMap.open || this.emotes.open) return;
       this.progress.toggle();
     });
     this.input.keyboard!.on('keydown-P', () => this.openPetMenu());
     this.makeCoop();
+    this.emotes = new EmotePanel(this, (id) => (this.scene.get('World') as WorldScene).playEmote(id));
+    this.input.keyboard!.on('keydown-L', () => this.openEmotes());
     const openProgress = () => this.progress.show();
     this.game.events.on('open-progress', openProgress);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.game.events.off('open-progress', openProgress));
@@ -484,16 +488,17 @@ export class UIScene extends Phaser.Scene {
     // touch screens: joystick and buttons
     this.touchUi = new TouchControls(this, {
       bag: () => {
-        if (!this.dialogue.isOpen && !this.fishing.active && !this.cook.open && !this.decorate.open && !this.workbench.open && !this.coopPanel.open) this.bag.toggle();
+        if (!this.dialogue.isOpen && !this.fishing.active && !this.cook.open && !this.decorate.open && !this.workbench.open && !this.coopPanel.open && !this.emotes.open) this.bag.toggle();
       },
       map: () => this.toggleMap(),
       pet: () => this.openPetMenu(),
       decorate: () => this.openDecorate(),
       photo: () => this.openPhoto(),
       coop: () => this.openCoop(),
+      dance: () => this.openEmotes(),
       pause: () => {
         if (this.pause.open) this.pause.close();
-        else if (!this.dialogue.isOpen && !this.fishing.active && !this.cook.open && !this.decorate.open && !this.bag.open && !this.workbench.open && !this.coopPanel.open) this.pause.show();
+        else if (!this.dialogue.isOpen && !this.fishing.active && !this.cook.open && !this.decorate.open && !this.bag.open && !this.workbench.open && !this.coopPanel.open && !this.emotes.open) this.pause.show();
       },
     });
 
@@ -503,6 +508,10 @@ export class UIScene extends Phaser.Scene {
       if (this.workbench.open || this.cook.open) return; // these close themselves
       if (this.coopPanel.open) {
         this.coopPanel.back();
+        return;
+      }
+      if (this.emotes.open) {
+        this.emotes.close();
         return;
       }
       if (this.fishing.active) {
@@ -571,7 +580,7 @@ export class UIScene extends Phaser.Scene {
     kb.on('keydown-O', () => this.openCoop());
     ['SIX', 'SEVEN', 'EIGHT', 'NINE', 'ZERO'].forEach((k, i) =>
       kb.on('keydown-' + k, () => {
-        if (coop.connected && !this.coopPanel.open && this.scene.isActive('World')) world().sayToFriend(i);
+        if (coop.connected && !this.coopPanel.open && !this.emotes.open && this.scene.isActive('World')) world().sayToFriend(i);
       }),
     );
     const joined = (name: string) => {
@@ -605,6 +614,14 @@ export class UIScene extends Phaser.Scene {
     if (!this.scene.isActive('World') || !world.player || world.player.busy || world.player.dead) return;
     if (this.bag.open || this.progress.open || this.worldMap.open || this.pause.open) return;
     this.coopPanel.show();
+  }
+
+  /** L: dances and other silly moves */
+  private openEmotes(): void {
+    const world = this.scene.get('World') as unknown as { player?: { busy: boolean; dead: boolean } };
+    if (this.emotes.open || !this.scene.isActive('World') || !world.player || world.player.busy || world.player.dead) return;
+    if (this.bag.open || this.progress.open || this.worldMap.open || this.pause.open) return;
+    this.emotes.show();
   }
 
   private updateCoop(): void {
@@ -861,7 +878,7 @@ export class UIScene extends Phaser.Scene {
   }
 
   private toggleMap(): void {
-    if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.workbench.open || this.coopPanel.open || this.bag.open || this.travel.open || this.pause.open) return;
+    if (this.dialogue.isOpen || this.fishing.active || this.cook.open || this.decorate.open || this.workbench.open || this.coopPanel.open || this.bag.open || this.travel.open || this.pause.open || this.emotes.open) return;
     const world = this.scene.get('World') as WorldScene;
     if (!world.sys.isActive()) return;
     this.worldMap.toggle(world.mapView());

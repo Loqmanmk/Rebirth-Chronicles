@@ -98,9 +98,9 @@ export function bondedPet(m: Memory): PetId | null {
 /** what a soul never forgets: achievements, the fish book, recipes, favourite gifts, your garden... */
 const KEEP = new Set([
   'life', 'lives', 'heroName', 'look', 'hero', 'photos', 'goldSlimes', 'dailyDone', 'loginDate', 'loginStreak', 'decor', 'decorCleared',
-  'pastKills', 'pastSword', 'pastCasts', 'pastSlimes', 'gemGift', 'weapon',
+  'pastKills', 'pastSword', 'pastCasts', 'pastSlimes', 'gemGift', 'weapon', 'chestDate', 'chests',
 ]);
-const KEEP_PREFIX = ['ach_', 'caught_', 'fishBest_', 'cooked_', 'knows_', 'soul_', 'festivalGift', 'sawEnding_', 'wear_', 'own_', 'wpn_', 'wlv_', 'gemHelp_'];
+const KEEP_PREFIX = ['ach_', 'caught_', 'fishBest_', 'cooked_', 'knows_', 'soul_', 'festivalGift', 'sawEnding_', 'wear_', 'own_', 'wpn_', 'wlv_', 'emo_', 'gemHelp_'];
 
 const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
 

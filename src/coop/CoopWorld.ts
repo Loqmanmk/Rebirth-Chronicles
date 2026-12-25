@@ -7,6 +7,7 @@ import { coop, type Message } from '../online/coop';
 import { memory } from '../story/memory';
 import { awakeLevel, cleanWeapon, cleanWeaponLevel, heldWeapon } from '../items/weapons';
 import { activePet } from '../story/pets';
+import { cleanEmote } from '../items/emotes';
 import { ALL_MAP_NAMES } from '../world/mapNames';
 import type { MapId } from '../world/types';
 import { Friend } from './Friend';
@@ -185,6 +186,7 @@ export class CoopWorld {
         busy: s.b === 1 || performance.now() - coop.stateAt > 2500,
         dead: s.d === 1,
         pet: typeof s.p === 'string' ? s.p : null,
+        emote: cleanEmote(s.em),
       },
       delta,
     );
@@ -221,6 +223,7 @@ export class CoopWorld {
       b: p.busy ? 1 : 0,
       d: p.dead ? 1 : 0,
       p: activePet(memory),
+      em: p.emote,
     });
   }
 
