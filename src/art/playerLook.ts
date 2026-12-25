@@ -42,7 +42,16 @@ export const OUTFITS = [
   { name: 'Shadow black', color: '#3a3a48' },
   { name: 'Snow white', color: '#e8e0d0' },
   { name: 'Lagoon teal', color: '#3a9a9a' },
+  // from the clothes market (see FREE_OUTFITS)
+  { name: 'Cherry blossom', color: '#f090b8' },
+  { name: 'Fresh mint', color: '#8fe0b8' },
+  { name: 'Pumpkin orange', color: '#f0802a' },
+  { name: 'Royal plum', color: '#6a1f5a' },
+  { name: 'Electric blue', color: '#20c0ff' },
+  { name: 'Dragon gold', color: '#ffc81e' },
 ];
+/** the first ones are free, in the character creator too */
+export const FREE_OUTFITS = 8;
 export const TROUSERS = [
   { name: 'Brown', color: '#5a4632' },
   { name: 'Charcoal', color: '#3a3340' },

@@ -8,6 +8,7 @@ import { playerGuild } from '../guilds/guilds';
 import { blessings } from '../story/chapter4';
 import { ensurePlayerLook, lookFromMemory } from '../art/playerLook';
 import { GEAR_BY_ID, ITEMS, rollLoot } from '../items/items';
+import { winDiamonds } from '../items/diamonds';
 import { resetTechnique, useTechnique } from '../guilds/techniques';
 import { SpellCaster, type HitOptions } from '../magic/SpellCaster';
 import { SPELLS, SPELL_BY_ID, type SpellDef, type SpellId } from '../magic/spells';
@@ -887,7 +888,7 @@ export class WorldScene extends Phaser.Scene {
       this.gooSparks.setParticleTint(enemy.kind === 'goldslime' ? 0xffd860 : enemy.kind === 'slime' || enemy.kind === 'king' ? 0x4fc878 : 0xc8c4d0);
       this.gooSparks.explode(enemy.isBoss ? 40 : 12, enemy.x, enemy.y);
       if (enemy.xp > 0) this.giveXp(enemy.xp, enemy.x, enemy.y);
-      this.dropLoot(enemy);
+      this.dropLoot(enemy, story);
     }
     if (story) for (const hooks of STORY_HOOKS) hooks.onEnemyKilled?.(this.api, enemy);
   }
@@ -1161,8 +1162,11 @@ You need to be level ${exit.minLevel}.`;
   }
 
   /** The enemy's materials and gold go straight into the bag, with a small floating label. */
-  private dropLoot(enemy: Enemy): void {
-    rollLoot(enemy.kind).forEach((roll, i) => {
+  private dropLoot(enemy: Enemy, mine: boolean): void {
+    const diamonds = winDiamonds(memory, enemy.kind, mine);
+    const loot = rollLoot(enemy.kind);
+    if (diamonds) loot.push({ item: 'diamond', count: diamonds });
+    loot.forEach((roll, i) => {
       const drop = roll.item === 'gold' ? { ...roll, count: Math.round(roll.count * goldScale(memory)) } : roll;
       memory.addItem(drop.item, drop.count);
       const def = ITEMS[drop.item];
@@ -1250,6 +1254,7 @@ You need to be level ${exit.minLevel}.`;
       const r = this.rewards.shift()!;
       this.nextRewardAt = now + 3400;
       if (r.gold) memory.addItem('gold', r.gold);
+      if (r.diamonds) memory.addItem('diamond', r.diamonds);
       if (r.xp) this.giveXp(r.xp, p.x, p.y - 10);
       sound.sfx('quest');
       this.game.events.emit('toast', r.text);

@@ -28,7 +28,7 @@ const CONTROLS = [
   ['Pause menu', 'Esc'],
 ];
 
-type Item = 'resume' | 'progress' | 'coop' | 'music' | 'sfx' | 'arrow' | 'view' | 'hero' | 'controls' | 'title';
+type Item = 'resume' | 'progress' | 'market' | 'coop' | 'music' | 'sfx' | 'arrow' | 'view' | 'hero' | 'controls' | 'title';
 
 /**
  * Esc: pause the game. Resume, volume levels, the list of controls,
@@ -40,7 +40,7 @@ export class PauseMenu {
   private controls: Phaser.GameObjects.Container;
   private texts: Phaser.GameObjects.Text[] = [];
   private heroTimer = 0;
-  private items: Item[] = ['resume', 'progress', 'coop', 'music', 'sfx', 'arrow', 'view', 'hero', 'controls', 'title'];
+  private items: Item[] = ['resume', 'progress', 'market', 'coop', 'music', 'sfx', 'arrow', 'view', 'hero', 'controls', 'title'];
   private selected = 0;
   private showingControls = false;
   private still = false;
@@ -48,10 +48,11 @@ export class PauseMenu {
   constructor(
     private scene: Phaser.Scene,
     private onTitle: () => void,
+    private onMarket: () => void,
   ) {
     const { width, height } = scene.scale;
     const W = 380;
-    const H = 456;
+    const H = 492;
     const dim = scene.add.rectangle(0, 0, width, height, 0x07061a, 0.55).setOrigin(0);
     const bg = scene.add
       .rectangle((width - W) / 2, (height - H) / 2, W, H, 0x1a1420, 0.96)
@@ -140,6 +141,8 @@ export class PauseMenu {
         return 'Resume';
       case 'progress':
         return 'Achievements and daily quests';
+      case 'market':
+        return 'Clothes market';
       case 'coop':
         return coop.connected ? `Playing with ${coop.friend?.name}` : 'Play with a friend';
       case 'music':
@@ -223,6 +226,10 @@ export class PauseMenu {
     else if (item === 'progress') {
       this.close();
       this.scene.game.events.emit('open-progress');
+    }
+    else if (item === 'market') {
+      this.open = false;
+      this.onMarket();
     }
     else if (item === 'coop') {
       this.close();

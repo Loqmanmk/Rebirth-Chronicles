@@ -34,6 +34,13 @@ function makeItemIcons(scene: Phaser.Scene): void {
         disc(c, ox + 4, 4, 2.5, 2.5, col);
         rect(c, ox + 3, 2, 1, 1, '#fff4d6');
         break;
+      case 'diamond':
+        rect(c, ox + 2, 1, 4, 1, '#d8fbff');
+        rect(c, ox + 1, 2, 6, 2, col);
+        rect(c, ox + 2, 4, 4, 1, '#5ac8ea');
+        rect(c, ox + 3, 5, 2, 2, '#3a9ad0');
+        rect(c, ox + 2, 2, 1, 1, '#ffffff');
+        break;
       case 'gel':
         disc(c, ox + 4, 5, 3.5, 2.5, col);
         rect(c, ox + 2, 3, 1, 1, '#d8ffe4');

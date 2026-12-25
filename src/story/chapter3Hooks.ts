@@ -1,3 +1,4 @@
+import { DIAMONDS } from '../items/diamonds';
 import type { Enemy, EnemyKind } from '../entities/Enemy';
 import { destinyGuild } from '../guilds/destiny';
 import { GUILD_BY_ID, isGuildId, playerGuild, rankForXp, rankName } from '../guilds/guilds';
@@ -120,6 +121,7 @@ function missionDone(w: WorldApi, id: string): void {
   const xp = mine.xp + mission.guildXp;
   memory.set('guildXp', xp);
   w.giveXp(mission.xp);
+  memory.addItem('diamond', DIAMONDS.guildMission);
   const rank = rankForXp(xp);
   const g = GUILD_BY_ID[mine.id];
   if (rank > mine.rank) {
@@ -127,7 +129,7 @@ function missionDone(w: WorldApi, id: string): void {
     w.burst(w.player.x, w.player.y, g.color, 30);
     w.toast(`Rank up! You are now ${rankName(rank)} of ${g.name.replace(/^The /, 'the ')}.`);
   } else {
-    w.toast(`Mission complete!\n+${mission.guildXp} guild XP`);
+    w.toast(`Mission complete!\n+${mission.guildXp} guild XP, +${DIAMONDS.guildMission} diamond`);
   }
   if (!memory.has('chapter3Done')) {
     memory.set('chapter3Done');

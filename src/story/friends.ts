@@ -1,4 +1,5 @@
 import { ITEMS, ITEM_ORDER, type ItemId } from '../items/items';
+import { DIAMONDS } from '../items/diamonds';
 import { clockNow } from '../systems/clock';
 import { fishValue, sellFish } from '../systems/fishing';
 import type { MapId } from '../world/types';
@@ -228,7 +229,7 @@ export function sideObjectives(m: Memory): string[] {
 
 // ---------------------------------------------------------------- the conversation (key T)
 
-const GIFTS = ITEM_ORDER.filter((i) => i !== 'gold');
+const GIFTS = ITEM_ORDER.filter((i) => i !== 'gold' && i !== 'diamond');
 const GIFTS_PER_PAGE = 3;
 const SHOP: { item: ItemId; price: number }[] = [
   { item: 'cake', price: 20 },
@@ -285,6 +286,7 @@ export function friendConversation(id: string, m: Memory): Conversation | null {
           if (s.bring) mem.pay({ [s.bring.item]: s.bring.count });
           mem.set(`sm_${s.id}_done`);
           mem.addItem('gold', s.gold);
+          mem.addItem('diamond', DIAMONDS.sideMission);
           api.xp(s.xp);
           api.event('side-mission-done:' + s.id);
         });

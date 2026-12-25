@@ -115,16 +115,6 @@ export function outfitOf(worn: Worn): Outfit {
   return CLOTHES_SETS.find((s) => s.id === worn.set)!;
 }
 
-/** The next (1) or previous (-1) outfit, or colour of the same outfit. */
-export function changeClothes(m: Memory, hero: HeroId, what: 'set' | 'dye', d: number): void {
-  const worn = wornBy(m, hero);
-  if (!worn || hero === 'classic') return;
-  const step = (i: number, n: number) => (i + d + n) % n;
-  if (what === 'dye') worn.dye = step(worn.dye, outfitOf(worn).dyes.length);
-  else {
-    const sets = outfitsFor(hero);
-    worn.set = sets[step(sets.findIndex((s) => s.id === worn.set), sets.length)].id;
-    worn.dye = 0;
-  }
+export function putOn(m: Memory, hero: HeroId, worn: Worn): void {
   m.set('wear_' + hero, `${worn.set}:${worn.dye}`);
 }

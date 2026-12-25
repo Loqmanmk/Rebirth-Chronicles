@@ -129,10 +129,17 @@ function dressed(who: 'me' | 'friend', id: HeroId, worn: Worn | null): AnimeHero
   return hero;
 }
 
-/** The anime hero chosen by the player. */
-export function animeHero(): AnimeHero | null {
+/** The anime hero chosen by the player. `trying`: clothes to try on in the market. */
+export function animeHero(trying?: Worn): AnimeHero | null {
   const { id } = current();
-  return dressed('me', id, wornBy(memory, id));
+  return dressed('me', id, trying ?? wornBy(memory, id));
+}
+
+/** Another hero's clothes for the player: still downloading, or no internet? */
+export function clothesState(set: HeroId): 'ready' | 'loading' | 'failed' {
+  if (set === current().id) return 'ready';
+  const h = loaded.get('me:clothes:' + set);
+  return h === 'failed' ? 'failed' : h ? 'ready' : 'loading';
 }
 
 /** The anime hero of the co-op friend. */

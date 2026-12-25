@@ -7,10 +7,12 @@ import type { Memory } from '../story/memory';
  * equipment from them at your workbench.
  */
 
-export type ItemId = 'gold' | 'gel' | 'pelt' | 'ember' | 'bark' | 'stone' | 'crystal' | 'essence' | 'skysteel' | 'flower' | 'cake' | 'book';
+export type ItemId = 'gold' | 'diamond' | 'gel' | 'pelt' | 'ember' | 'bark' | 'stone' | 'crystal' | 'essence' | 'skysteel' | 'flower' | 'cake' | 'book';
 
 export const ITEMS: Record<ItemId, { name: string; plural: string; color: number }> = {
   gold: { name: 'Gold', plural: 'Gold', color: 0xffd860 },
+  // rare: from missions, bosses and playing every day; for the market in the lobby
+  diamond: { name: 'Diamond', plural: 'Diamonds', color: 0x8ff0ff },
   gel: { name: 'Slime Gel', plural: 'Slime Gel', color: 0x4fc878 },
   pelt: { name: 'Wolf Pelt', plural: 'Wolf Pelts', color: 0x8d8898 },
   ember: { name: 'Ember', plural: 'Embers', color: 0xff7a30 },
@@ -26,7 +28,7 @@ export const ITEMS: Record<ItemId, { name: string; plural: string; color: number
 };
 
 /** Order in the inventory panel. */
-export const ITEM_ORDER: ItemId[] = ['gold', 'gel', 'pelt', 'ember', 'bark', 'stone', 'crystal', 'essence', 'skysteel', 'flower', 'cake', 'book'];
+export const ITEM_ORDER: ItemId[] = ['gold', 'diamond', 'gel', 'pelt', 'ember', 'bark', 'stone', 'crystal', 'essence', 'skysteel', 'flower', 'cake', 'book'];
 
 export type Cost = Partial<Record<ItemId, number>>;
 

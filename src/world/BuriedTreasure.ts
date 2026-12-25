@@ -1,3 +1,4 @@
+import { DIAMONDS } from '../items/diamonds';
 import Phaser from 'phaser';
 import { SOLID_TILES, TILE } from '../art/textures';
 import { sound } from '../audio/sound';
@@ -93,6 +94,7 @@ export class BuriedTreasure {
     }
     memory.set('treasure_' + t.map);
     memory.addItem('gold', t.gold);
+    memory.addItem('diamond', DIAMONDS.treasure);
     const list = Object.entries(t.items) as [ItemId, number][];
     for (const [id, n] of list) memory.addItem(id, n);
     const chest = this.scene.add.sprite(this.spot.x, this.spot.y, 'chest', 'open').setOrigin(0.5, 1).setDepth(this.spot.y).setData('decor', true);
@@ -100,7 +102,7 @@ export class BuriedTreasure {
     sound.sfx('build');
     this.scene.time.delayedCall(250, () => sound.sfx('quest'));
     const things = list.map(([id, n]) => `${n} ${n === 1 ? ITEMS[id].name : ITEMS[id].plural}`).join(', ');
-    this.scene.game.events.emit('toast', `A buried treasure! ${t.gold} gold, ${things}\n(${treasuresFound(memory)} of ${TREASURES.length} found)`);
+    this.scene.game.events.emit('toast', `A buried treasure! ${t.gold} gold, ${DIAMONDS.treasure} diamond, ${things}\n(${treasuresFound(memory)} of ${TREASURES.length} found)`);
     this.scene.game.events.emit('request-save');
   }
 }

@@ -40,3 +40,18 @@ if (import.meta.env.DEV) (window as unknown as { memory: typeof memory }).memory
 for (const type of ['keydown', 'pointerdown']) {
   window.addEventListener(type, () => sound.unlock());
 }
+
+// Phones turned sideways: the engine can keep the old size when the screen gets smaller.
+// Measure the page and fit the game again (twice: some phones settle late).
+let refits: number[] = [];
+const refit = () => {
+  refits.forEach((id) => clearTimeout(id));
+  refits = [80, 500].map((ms) =>
+    window.setTimeout(() => {
+      game.scale.getParentBounds();
+      game.scale.refresh();
+    }, ms),
+  );
+};
+window.addEventListener('resize', refit);
+screen.orientation?.addEventListener?.('change', refit);

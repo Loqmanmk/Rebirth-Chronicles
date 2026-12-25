@@ -3,7 +3,7 @@ import { sound } from '../audio/sound';
 import { memory } from '../story/memory';
 import {
   ACHIEVEMENTS,
-  DAILY_BONUS,
+  DAILY_BONUS, DAILY_DIAMONDS,
   DAILY_GOLD,
   DAILY_XP,
   dailyView,
@@ -122,7 +122,7 @@ export class ProgressPanel {
         ...lines,
         '',
         `Each quest: +${DAILY_GOLD} gold, +${DAILY_XP} XP`,
-        allDone ? 'All done today! Come back tomorrow.' : `All three: +${DAILY_BONUS} gold more`,
+        allDone ? 'All done today! Come back tomorrow.' : `All three: +${DAILY_BONUS} gold, +${DAILY_DIAMONDS} diamonds`,
         '',
         `Daily reward: ${streak} day${streak === 1 ? '' : 's'} in a row`,
         'Play every day for bigger gifts.',

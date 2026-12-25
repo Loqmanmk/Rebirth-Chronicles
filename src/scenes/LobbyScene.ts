@@ -2,15 +2,17 @@ import Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { OUTFITS, TROUSERS, ensurePlayerLook, heroName, lookFromMemory, saveLook, type Look } from '../art/playerLook';
 import { playerGuild, GUILD_BY_ID } from '../guilds/guilds';
-import { changeClothes, outfitOf, outfitsFor, wornBy } from '../items/clothes';
+import { outfitOf, outfitsFor, putOn, wornBy, type OutfitId } from '../items/clothes';
+import { DIAMONDS } from '../items/diamonds';
+import { buy, marketFor, ownsClassic, ownsDye, ownsSet, shopState, welcomeGift, type ShopItem } from '../items/market';
 import { isTouchDevice } from '../input/touch';
 import { INTRO_CARDS } from '../story/chapter1';
 import { memory } from '../story/memory';
-import { dailyView, loginStreak } from '../systems/achievements';
+import { DAILY_DIAMONDS, dailyView, loginStreak } from '../systems/achievements';
 import { STAGE_SKIN, ageForLevel, stageForLevel } from '../systems/progression';
 import { lifeNumber, rebirthCards } from '../systems/rebirth';
 import { readSave, writeSave } from '../systems/save';
-import { animeOn, heroFailed, heroId, retryHeroes, type HeroAge } from '../three/animeHero';
+import { animeOn, clothesState, heroFailed, heroId, retryHeroes, type HeroAge } from '../three/animeHero';
 import { LobbyStage } from '../three/lobbyStage';
 import { use3D } from '../three/World3D';
 
@@ -22,7 +24,11 @@ const STAGE_AREA = { x: 250, y: 50, w: 410, h: 440 };
 export interface LobbyData {
   /** 'new': after the character creator, before the story · 'continue': a saved game */
   mode: 'new' | 'continue';
+  /** open the clothes market at once (from the pause menu) */
+  market?: boolean;
 }
+
+const PLAY = 3;
 
 /** One line of the wardrobe. */
 interface Row {
@@ -31,7 +37,10 @@ interface Row {
   /** colours to click (none: only the arrows) */
   colours: string[];
   index: number;
-  pick: (d: number) => void;
+  owned: boolean[];
+  wear: (i: number) => void;
+  /** where the market sells it */
+  shop: (i: number) => string;
 }
 
 /** what the hero says when you tap them */
@@ -47,8 +56,9 @@ const LINES = [
 
 /**
  * The page before the game: see your hero, turn them all the way around, change their clothes, then PLAY.
+ * The clothes market opens here too: click something and the hero tries it on, before you buy.
  * Mouse / finger: drag the hero, wheel to come closer, tap them for a surprise.
- * Keys: Up/Down a line, Left/Right change it, A/D turn, Enter to play, Esc back to the title.
+ * Keys: Up/Down a line, Left/Right change it, A/D turn, Enter to play (or buy), Esc back.
  */
 export class LobbyScene extends Phaser.Scene {
   private mode: LobbyData['mode'] = 'new';
@@ -62,8 +72,17 @@ export class LobbyScene extends Phaser.Scene {
   private bubble!: Phaser.GameObjects.Text;
   private play!: Phaser.GameObjects.Container;
   private playBox!: Phaser.GameObjects.Rectangle;
-  /** 0, 1: the clothes · 2: the play button */
-  private selected = 2;
+  private marketButton!: Phaser.GameObjects.Container;
+  private marketBox!: Phaser.GameObjects.Rectangle;
+  /** 0, 1: the clothes · 2: the market · 3: the play button */
+  private selected = PLAY;
+  /** the market, while it is open */
+  private shop: { items: ShopItem[]; at: number; view: Phaser.GameObjects.Container } | null = null;
+  private wallet: Phaser.GameObjects.Text[] = [];
+  /** today's quests; the market shows how to earn diamonds there */
+  private questPart: Phaser.GameObjects.GameObject[] = [];
+  private tipPart: Phaser.GameObjects.GameObject[] = [];
+  private openMarket = false;
   private leaving = false;
   private dragged = 0;
   private lineNo = 0;
@@ -77,7 +96,12 @@ export class LobbyScene extends Phaser.Scene {
 
   init(data: LobbyData): void {
     this.mode = data?.mode ?? 'continue';
-    this.selected = 2;
+    this.openMarket = data?.market === true;
+    this.shop = null;
+    this.wallet = [];
+    this.questPart = [];
+    this.tipPart = [];
+    this.selected = PLAY;
     this.leaving = false;
     this.rows = [];
     this.stage = null;
@@ -109,16 +133,22 @@ export class LobbyScene extends Phaser.Scene {
       this.stage = null;
     });
 
-    this.caption = this.add.text(455, 270, '', { fontFamily: FONT, fontSize: '15px', color: '#fff4d6', align: 'center' }).setOrigin(0.5).setShadow(0, 2, '#07061a', 6, true, true);
+    this.caption = this.add.text(455, 440, '', { fontFamily: FONT, fontSize: '15px', color: '#fff4d6', align: 'center' }).setOrigin(0.5).setShadow(0, 2, '#07061a', 6, true, true);
     this.bubble = this.add
-      .text(455, 62, '', { fontFamily: FONT, fontSize: '16px', color: '#2a1f30', backgroundColor: '#fff4d6', padding: { x: 12, y: 7 } })
+      .text(455, 62, '', { fontFamily: FONT, fontSize: '16px', color: '#2a1f30', backgroundColor: '#fff4d6', align: 'center', padding: { x: 12, y: 7 } })
       .setOrigin(0.5)
       .setVisible(false);
 
+    const gift = welcomeGift(memory);
     this.drawHeroCard(level, stage, save?.player.known.length ?? 0);
     this.drawWardrobe();
     this.drawPlay();
     this.listen();
+    if (gift) {
+      this.save();
+      this.time.delayedCall(700, () => this.say(`A gift for you: ${gift} diamonds!\nThe clothes market is open.`, 5000));
+    }
+    if (this.openMarket) this.enterMarket();
 
     this.add
       .text(455, height - 22, `Drag to turn your hero  ·  ${!use3D() ? '' : isTouchDevice() ? 'two fingers to come closer  ·  ' : 'wheel to come closer  ·  '}tap to say hello`, { fontFamily: FONT, fontSize: '13px', color: '#e8e0f0' })
@@ -148,16 +178,23 @@ export class LobbyScene extends Phaser.Scene {
       `Level ${level}  ·  age ${ageForLevel(level)}  ·  ${stage}`,
       ...(guild ? [GUILD_BY_ID[guild.id].name] : []),
       ...(life > 1 ? [`Life ${life}`] : []),
-      `${memory.itemCount('gold')} gold`,
     ];
-    this.box(18, 48, 228, 46 + facts.length * 20);
+    this.box(18, 48, 228, 74 + facts.length * 20);
     this.label(30, 56, heroName(memory), 22, '#ffd860');
-    facts.forEach((f, i) => this.label(30, 86 + i * 20, f, 14, f.endsWith(' gold') ? '#ffe680' : '#e8e0f0'));
+    facts.forEach((f, i) => this.label(30, 86 + i * 20, f, 14, '#e8e0f0'));
+    let y = 86 + facts.length * 20;
+    for (const [k, id] of (['gold', 'diamond'] as const).entries()) {
+      this.add.image(39 + k * 100, y + 14, 'item_icons', id).setScale(2.5);
+      this.wallet.push(this.label(56 + k * 100, y + 4, '', 17, id === 'gold' ? '#ffe680' : '#8ff0ff'));
+    }
+    this.countMoney();
+    y += 50;
+    this.drawTips(y);
     if (this.mode === 'new') return;
+    const before = this.children.list.length;
 
     // a reason to play today
     const quests = dailyView(memory, { level, spells, day: 0 });
-    let y = 116 + facts.length * 20;
     const panel = this.box(18, y, 228, 10);
     this.label(30, y + 8, "Today's quests", 16, '#ffd860');
     y += 34;
@@ -171,6 +208,34 @@ export class LobbyScene extends Phaser.Scene {
       y += 22;
     }
     panel.setSize(228, y + 6 - panel.y);
+    this.questPart = this.children.list.slice(before);
+  }
+
+  private drawTips(y: number): void {
+    const before = this.children.list.length;
+    this.box(18, y, 228, 206);
+    this.label(30, y + 8, 'How to earn diamonds', 16, '#8ff0ff');
+    const tips = [
+      ['Beat a boss for the first time', '3 to 8'],
+      ['Help someone (side mission)', String(DIAMONDS.sideMission)],
+      ['Finish a guild mission', String(DIAMONDS.guildMission)],
+      ["All of today's quests", String(DAILY_DIAMONDS)],
+      ['Play today', '1'],
+      ['Play 7 days in a row', '5'],
+      ['Treasure or Golden Slime', String(DIAMONDS.treasure)],
+      ['Big achievements', '1 to 5'],
+    ];
+    tips.forEach(([what, n], i) => {
+      this.label(30, y + 36 + i * 20, what, 13, '#e8e0f0');
+      this.label(234, y + 36 + i * 20, n, 13, '#8ff0ff').setOrigin(1, 0);
+    });
+    this.tipPart = this.children.list.slice(before);
+    this.tipPart.forEach((o) => (o as Phaser.GameObjects.Text).setVisible(false));
+  }
+
+  private countMoney(): void {
+    this.wallet[0].setText(String(memory.itemCount('gold')));
+    this.wallet[1].setText(String(memory.itemCount('diamond')));
   }
 
   // ------------------------------------------------------------ right: the clothes
@@ -178,36 +243,56 @@ export class LobbyScene extends Phaser.Scene {
   private wardrobe(): Row[] {
     const worn = use3D() && animeOn() ? wornBy(memory, heroId()) : null;
     if (worn) {
-      const hero = heroId() as Exclude<ReturnType<typeof heroId>, 'classic'>;
+      const hero = heroId() as OutfitId;
       const sets = outfitsFor(hero);
       const outfit = outfitOf(worn);
       return [
-        { label: 'Outfit', value: outfit.name, colours: [], index: sets.indexOf(outfit), pick: (d) => changeClothes(memory, hero, 'set', d) },
+        {
+          label: 'Outfit',
+          value: outfit.name,
+          colours: [],
+          index: sets.indexOf(outfit),
+          owned: sets.map((s) => ownsSet(memory, hero, s.id)),
+          wear: (i) => putOn(memory, hero, { set: sets[i].id, dye: 0 }),
+          shop: (i) => 'own_' + sets[i].id,
+        },
         {
           label: 'Colour',
           value: outfit.dyes[worn.dye].name,
           colours: outfit.dyes.map((d) => d.swatch),
           index: worn.dye,
-          pick: (d) => changeClothes(memory, hero, 'dye', d),
+          owned: outfit.dyes.map((_, i) => ownsDye(memory, outfit.id, i)),
+          wear: (i) => putOn(memory, hero, { set: outfit.id, dye: i }),
+          shop: (i) => `own_${outfit.id}:${i}`,
         },
       ];
     }
-    const classic = (key: 'outfit' | 'pants', label: string, all: { name: string; color: string }[]): Row => ({
-      label,
-      value: all[this.look[key]].name,
-      colours: all.map((o) => o.color),
-      index: this.look[key],
-      pick: (d) => {
-        this.look[key] = (((this.look[key] + d) % all.length) + all.length) % all.length;
-        saveLook(memory, this.look);
-        if (this.flat) {
-          const texture = this.flat.texture.key;
-          ensurePlayerLook(this, this.look);
-          this.flat.setTexture(texture, 'down0');
-        }
-      },
-    });
+    // (only yours are shown for the classic hero: the market has the others)
+    const classic = (key: 'outfit' | 'pants', label: string, all: { name: string; color: string }[]): Row => {
+      const mine = all.map((_, i) => i).filter((i) => key === 'pants' || ownsClassic(memory, i));
+      return {
+        label,
+        value: all[this.look[key]].name,
+        colours: mine.map((i) => all[i].color),
+        index: mine.indexOf(this.look[key]),
+        owned: mine.map(() => true),
+        wear: (i) => {
+          this.look[key] = mine[i];
+          saveLook(memory, this.look);
+          this.dressFlat(this.look);
+        },
+        shop: () => '',
+      };
+    };
     return [classic('outfit', 'Outfit', OUTFITS), classic('pants', 'Trousers', TROUSERS)];
+  }
+
+  /** The 2D view: draw the pixel hero again. */
+  private dressFlat(look: Look): void {
+    if (!this.flat) return;
+    const texture = this.flat.texture.key;
+    ensurePlayerLook(this, look);
+    this.flat.setTexture(texture, 'down0');
   }
 
   private drawWardrobe(): void {
@@ -225,40 +310,193 @@ export class LobbyScene extends Phaser.Scene {
       c.add(text(w / 2, 48, row.value, 19, '#fff4d6'));
       for (const [ax, sign, d] of [[24, '◀', -1], [w - 24, '▶', 1]] as const) {
         const arrow = text(ax, 48, sign, 22, '#ffd860').setPadding(12, 8, 12, 8).setInteractive({ useHandCursor: true });
-        arrow.on('pointerdown', () => this.change(i, d));
+        arrow.on('pointerdown', () => this.step(i, d));
         c.add(arrow);
       }
-      const step = 30;
+      const step = Math.min(30, (w - 30) / row.colours.length);
       row.colours.forEach((col, k) => {
         const cx = w / 2 + (k - (row.colours.length - 1) / 2) * step;
         const dot = this.add
-          .circle(cx, 86, 10, parseInt(col.slice(1), 16))
+          .circle(cx, 86, Math.min(10, step / 2 - 2), parseInt(col.slice(1), 16))
+          .setAlpha(row.owned[k] ? 1 : 0.4)
           .setStrokeStyle(k === row.index ? 3 : 1, k === row.index ? 0xffffff : 0x07061a)
           .setInteractive({ useHandCursor: true });
-        dot.on('pointerdown', () => this.change(i, k - row.index));
+        dot.on('pointerdown', () => this.choose(i, k));
         c.add(dot);
+        if (!row.owned[k]) c.add(text(cx, 86, '+', 16, '#ffffff'));
       });
       y += h + 14;
       return c;
     });
-    this.playBox?.setStrokeStyle(this.selected === 2 ? 4 : 2, this.selected === 2 ? 0xffffff : 0xfff4d6);
+    const on = (n: number) => this.selected === n;
+    this.playBox?.setStrokeStyle(on(PLAY) ? 4 : 2, on(PLAY) ? 0xffffff : 0xfff4d6);
+    this.marketBox?.setStrokeStyle(on(2) ? 3 : 1, on(2) ? 0xffffff : 0x8ff0ff);
   }
 
-  private change(row: number, d: number): void {
-    if (this.leaving) return;
+  /** The arrows: the next clothes you own. When there is no other, the market shows what you could have. */
+  private step(row: number, d: number): void {
+    const { owned, index } = this.wardrobe()[row];
+    const n = owned.length;
+    let k = index;
+    do k = (k + d + n) % n;
+    while (!owned[k]);
+    this.choose(row, k === index ? (k + d + n) % n : k);
+  }
+
+  private choose(row: number, k: number): void {
+    if (this.leaving || this.shop) return;
     this.selected = row;
-    if (d !== 0) this.wardrobe()[row].pick(d);
+    const r = this.wardrobe()[row];
+    if (!r.owned[k]) return this.enterMarket(r.shop(k));
+    r.wear(k);
     sound.sfx('select');
     this.drawWardrobe();
+  }
+
+  // ------------------------------------------------------------ the clothes market
+
+  private enterMarket(id?: string): void {
+    if (this.leaving || this.shop) return;
+    sound.sfx('confirm');
+    const items = marketFor(use3D() ? heroId() : 'classic');
+    const at = Math.max(0, items.findIndex((i) => i.id === id));
+    this.shop = { items, at, view: this.add.container(0, 0) };
+    this.showMarket(true);
+    this.tryOn(at);
+  }
+
+  private showMarket(on: boolean): void {
+    [...this.rows, this.marketButton, this.play].forEach((o) => o.setVisible(!on));
+    this.questPart.forEach((o) => (o as Phaser.GameObjects.Text).setVisible(!on));
+    this.tipPart.forEach((o) => (o as Phaser.GameObjects.Text).setVisible(on));
+  }
+
+  private leaveMarket(): void {
+    this.shop?.view.destroy();
+    this.shop = null;
+    sound.sfx('select');
+    this.dressFlat(this.look);
+    this.drawWardrobe();
+    this.showMarket(false);
+  }
+
+  /** The hero puts it on, bought or not. */
+  private tryOn(at: number): void {
+    if (!this.shop) return;
+    const n = this.shop.items.length;
+    this.shop.at = (at + n) % n;
+    this.dressFlat(this.shownLook());
+    this.drawMarket();
+  }
+
+  /** The classic hero's look, with what they are trying on. */
+  private shownLook(): Look {
+    const outfit = this.shop?.items[this.shop.at].outfit;
+    return outfit === undefined ? this.look : { ...this.look, outfit };
+  }
+
+  private drawMarket(): void {
+    const { items, at, view } = this.shop!;
+    view.removeAll(true);
+    const { x, w } = PANEL;
+    const text = (tx: number, ty: number, s: string, size: number, color: string) => {
+      const t = this.add.text(tx, ty, s, { fontFamily: FONT, fontSize: `${size}px`, color }).setOrigin(0, 0.5);
+      view.add(t);
+      return t;
+    };
+    const rowH = 36;
+    view.add(this.add.rectangle(x, 14, w, 50 + items.length * rowH, 0x120e24, 0.86).setOrigin(0).setStrokeStyle(1, 0x8ff0ff, 0.8));
+    text(x + w / 2, 36, 'Clothes market', 20, '#8ff0ff').setOrigin(0.5);
+    items.forEach((item, i) => {
+      const y = 58 + i * rowH + rowH / 2;
+      const state = shopState(memory, item);
+      const row = this.add.rectangle(x + 6, y, w - 12, rowH - 4, i === at ? 0x4a3a78 : 0xffffff, i === at ? 1 : 0.05).setOrigin(0, 0.5).setInteractive({ useHandCursor: true });
+      row.on('pointerdown', () => {
+        sound.sfx('select');
+        this.tryOn(i);
+      });
+      view.add(row);
+      const colour = parseInt(item.swatch.slice(1), 16);
+      // a whole outfit is a square, a colour is a circle
+      view.add((item.whole ? this.add.rectangle(x + 24, y, 18, 18, colour) : this.add.circle(x + 24, y, 9, colour)).setStrokeStyle(1, 0xffffff, 0.7));
+      text(x + 42, y, item.name + (item.whole ? ' (outfit)' : ''), 15, state === 'needs' ? '#9a92ac' : '#fff4d6');
+      if (state === 'owned') text(x + w - 14, y, 'yours', 14, '#7be09a').setOrigin(1, 0.5);
+      else {
+        const [kind, n] = 'gold' in item.price ? (['gold', item.price.gold] as const) : (['diamond', item.price.diamond] as const);
+        text(x + w - 34, y, String(n), 15, state === 'poor' ? '#ff9a8a' : kind === 'gold' ? '#ffe680' : '#8ff0ff').setOrigin(1, 0.5);
+        view.add(this.add.image(x + w - 21, y, 'item_icons', kind).setScale(2));
+      }
+    });
+
+    // the big button
+    const item = items[at];
+    const state = shopState(memory, item);
+    const [label, colour] = {
+      ok: ['BUY', 0x4ab8e0],
+      owned: ['WEAR IT', 0x5aba78],
+      poor: ['gold' in item.price ? 'Not enough gold' : 'Not enough diamonds', 0x6a6478],
+      needs: ['Buy the outfit first', 0x6a6478],
+    }[state] as [string, number];
+    const button = this.add.rectangle(x + w / 2, 452, w, 60, colour).setStrokeStyle(3, state === 'ok' || state === 'owned' ? 0xffffff : 0x9a92ac).setInteractive({ useHandCursor: true });
+    button.on('pointerdown', () => this.pay());
+    view.add(button);
+    text(x + w / 2, 452, label, label.length > 8 ? 20 : 28, '#120e24').setOrigin(0.5);
+    const close = text(x + w / 2, 506, '◀  Back to my clothes', 16, '#fff4d6').setOrigin(0.5).setPadding(16, 8, 16, 8).setInteractive({ useHandCursor: true });
+    close.setShadow(0, 2, '#07061a', 4, true, true);
+    close.on('pointerdown', () => this.leaveMarket());
+  }
+
+  /** Buy what the hero is trying on, or wear it when it is already yours. */
+  private pay(): void {
+    if (this.leaving || !this.shop) return;
+    const item = this.shop.items[this.shop.at];
+    const state = shopState(memory, item);
+    if (state === 'poor' || state === 'needs') {
+      sound.sfx('hurt');
+      const outfit = item.needs && outfitOf({ set: item.needs, dye: 0 }).name;
+      this.say(state === 'needs' ? `This colour is for the ${outfit}.` : 'Let us earn a little more first!', 2200);
+      return;
+    }
+    const bought = state === 'ok' && buy(memory, item);
+    if (item.worn) putOn(memory, heroId(), item.worn);
+    if (item.outfit !== undefined) {
+      this.look.outfit = item.outfit;
+      saveLook(memory, this.look);
+    }
+    this.save();
+    this.countMoney();
+    if (bought) {
+      sound.sfx('quest');
+      this.stage?.face(true);
+      this.stage?.strike('cheer', 2.2);
+      this.say('I love it! Thank you!', 2400);
+    } else sound.sfx('confirm');
+    if (state === 'owned') this.leaveMarket();
+    else this.drawMarket();
+  }
+
+  /** Clothes and money are part of the save. (A new life is saved when it begins.) */
+  private save(): void {
+    if (this.mode !== 'continue') return;
+    const save = readSave();
+    if (save) writeSave(save.player, memory.toJSON());
   }
 
   // ------------------------------------------------------------ play
 
   private drawPlay(): void {
     const { x, w } = PANEL;
+    this.marketBox = this.add.rectangle(0, 0, w, 54, 0x1c3a5a, 0.92).setInteractive({ useHandCursor: true });
+    this.marketBox.on('pointerdown', () => this.enterMarket());
+    this.marketButton = this.add.container(x + w / 2, 362, [
+      this.marketBox,
+      this.add.image(-92, 0, 'item_icons', 'diamond').setScale(3),
+      this.add.text(12, 0, 'Clothes market', { fontFamily: FONT, fontSize: '21px', color: '#d8fbff' }).setOrigin(0.5),
+    ]);
     this.playBox = this.add.rectangle(0, 0, w, 76, 0xe8a030).setStrokeStyle(4, 0xffffff).setInteractive({ useHandCursor: true });
     const text = this.add.text(0, 0, 'PLAY', { fontFamily: FONT, fontSize: '38px', fontStyle: 'bold', color: '#2a1408' }).setOrigin(0.5);
     this.play = this.add.container(x + w / 2, 452, [this.playBox, text]);
+    this.drawWardrobe();
     this.playBox.on('pointerdown', () => this.leave('play'));
     this.tweens.add({ targets: this.play, scale: 1.04, duration: 800, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
   }
@@ -267,11 +505,7 @@ export class LobbyScene extends Phaser.Scene {
     if (this.leaving) return;
     this.leaving = true;
     sound.sfx('confirm');
-    if (this.mode === 'continue') {
-      // the clothes are part of the save
-      const save = readSave();
-      if (save) writeSave(save.player, memory.toJSON());
-    }
+    this.save();
     if (to === 'play') this.stage?.strike('cheer', 2);
     this.cameras.main.fadeOut(to === 'play' ? 700 : 300, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
@@ -329,15 +563,25 @@ export class LobbyScene extends Phaser.Scene {
 
   private onKey(code: string): void {
     if (this.leaving) return;
+    const confirm = code === 'Enter' || code === 'NumpadEnter' || code === 'Space' || code === 'KeyE';
+    if (this.shop) {
+      if (code === 'Escape') this.leaveMarket();
+      else if (code === 'ArrowUp' || code === 'ArrowDown') {
+        sound.sfx('select');
+        this.tryOn(this.shop.at + (code === 'ArrowDown' ? 1 : -1));
+      } else if (confirm) this.pay();
+      return;
+    }
     if (code === 'Escape') return this.leave('back');
     if (code === 'ArrowUp' || code === 'ArrowDown') {
-      this.selected = (this.selected + (code === 'ArrowDown' ? 1 : 2)) % 3;
+      this.selected = (this.selected + (code === 'ArrowDown' ? 1 : 3)) % 4;
       sound.sfx('select');
       this.drawWardrobe();
     } else if ((code === 'ArrowLeft' || code === 'ArrowRight') && this.selected < 2) {
-      this.change(this.selected, code === 'ArrowRight' ? 1 : -1);
-    } else if (code === 'Enter' || code === 'NumpadEnter' || code === 'Space' || code === 'KeyE') {
-      this.leave('play');
+      this.step(this.selected, code === 'ArrowRight' ? 1 : -1);
+    } else if (confirm) {
+      if (this.selected === 2) this.enterMarket();
+      else this.leave('play');
     }
   }
 
@@ -349,9 +593,13 @@ export class LobbyScene extends Phaser.Scene {
     this.flatYaw = 0;
     this.stage?.strike(pose, 2.2);
     sound.sfx('select');
+    this.say(line, 1800);
+  }
+
+  private say(line: string, ms: number): void {
     this.bubble.setText(line).setVisible(true).setAlpha(1);
     this.tweens.killTweensOf(this.bubble);
-    this.tweens.add({ targets: this.bubble, alpha: 0, delay: 1800, duration: 400 });
+    this.tweens.add({ targets: this.bubble, alpha: 0, delay: ms, duration: 400 });
   }
 
   update(_time: number, delta: number): void {
@@ -367,9 +615,14 @@ export class LobbyScene extends Phaser.Scene {
     }
     this.pinch = apart;
     if (this.stage) {
-      this.stage.draw(dt, this.look);
+      const trying = this.shop?.items[this.shop.at].worn;
+      this.stage.draw(dt, this.shownLook(), trying);
+      const worn = trying ?? (animeOn() ? wornBy(memory, heroId()) : null);
+      const clothes = worn ? clothesState(worn.set) : 'ready';
       this.caption.setText(
-        !this.stage.waiting ? '' : heroFailed() ? 'Your hero could not be downloaded.\nYou can still play as Classic.' : 'Your hero is getting dressed...',
+        !this.stage.waiting
+          ? clothes === 'loading' ? 'The clothes are on the way...' : clothes === 'failed' ? 'These clothes could not be downloaded.\nCheck your internet.' : ''
+          : heroFailed() ? 'Your hero could not be downloaded.\nYou can still play as Classic.' : 'Your hero is getting dressed...',
       );
     } else if (this.flat) {
       // the pixel hero has four sides

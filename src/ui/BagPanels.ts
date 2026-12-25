@@ -29,7 +29,7 @@ export class InventoryPanel {
 
   constructor(private scene: Phaser.Scene) {
     const W = 420;
-    const H = 350;
+    const H = 374;
     const { width, height } = scene.scale;
     const parts: Phaser.GameObjects.GameObject[] = panelBox(scene, W, H, 'Bag');
     ITEM_ORDER.forEach((id, i) => {

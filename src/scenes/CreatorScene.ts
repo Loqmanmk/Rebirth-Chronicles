@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import {
   DEFAULT_NAME,
+  FREE_OUTFITS,
   HAIR_COLORS,
   LOOK_OPTIONS,
   OUTFITS,
@@ -14,6 +15,7 @@ import {
   saveLook,
   type Look,
 } from '../art/playerLook';
+import { ownsClassic } from '../items/market';
 import { HAIR_STYLES } from '../art/textures';
 import { animeOn, changeHero, heroChoice, heroFailed, keepHero, retryHeroes, type HeroAge } from '../three/animeHero';
 import { HeroPortrait } from '../three/heroPortrait';
@@ -257,7 +259,9 @@ export class CreatorScene extends Phaser.Scene {
       return;
     }
     const n = LOOK_OPTIONS[row];
-    this.look[row] = (this.look[row] + d + n) % n;
+    // (clothes from the market only when they are yours)
+    do this.look[row] = (this.look[row] + d + n) % n;
+    while (row === 'outfit' && !ownsClassic(memory, this.look.outfit));
     sound.sfx('select');
     this.refreshPreview();
   }
@@ -270,7 +274,7 @@ export class CreatorScene extends Phaser.Scene {
         hair: r(LOOK_OPTIONS.hair),
         hairColor: r(LOOK_OPTIONS.hairColor),
         skin: r(LOOK_OPTIONS.skin),
-        outfit: r(LOOK_OPTIONS.outfit),
+        outfit: r(FREE_OUTFITS),
         pants: r(LOOK_OPTIONS.pants),
       };
       if (this.data_.mode === 'new') this.name = RANDOM_NAMES[r(RANDOM_NAMES.length)];

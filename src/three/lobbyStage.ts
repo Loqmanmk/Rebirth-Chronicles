@@ -1,6 +1,7 @@
 import type Phaser from 'phaser';
 import * as THREE from 'three';
 import { palette, type Look } from '../art/playerLook';
+import type { Worn } from '../items/clothes';
 import { animeHero, animeOn, type AnimeHero, type HeroAge } from './animeHero';
 import { buildModel } from './buildings';
 import { buildBushes, buildCharacter, buildPines, buildRocks, mesh, toon, type CharRig } from './models';
@@ -110,9 +111,9 @@ export class LobbyStage {
     this.poseLeft = seconds;
   }
 
-  draw(dt: number, look: Look): void {
+  draw(dt: number, look: Look, trying?: Worn): void {
     this.time += dt;
-    const anime = animeOn() ? animeHero() : null;
+    const anime = animeOn() ? animeHero(trying) : null;
     this.waiting = animeOn() && !anime;
     // the simple hero carries the anime one: a new one for another look, hero or age
     const key = `${anime ? 'anime' : JSON.stringify(look)}`;

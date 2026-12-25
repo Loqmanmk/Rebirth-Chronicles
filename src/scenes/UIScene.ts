@@ -75,6 +75,8 @@ export class UIScene extends Phaser.Scene {
   private decorate!: DecorPanel;
   private photo!: PhotoMode;
   private goldLabel!: Phaser.GameObjects.Text;
+  private diamondIcon!: Phaser.GameObjects.Image;
+  private diamondLabel!: Phaser.GameObjects.Text;
   /** day, season, time and weather */
   private clockLabel!: Phaser.GameObjects.Text;
   /** classic 2D view: night darkening and falling rain / snow */
@@ -157,6 +159,15 @@ export class UIScene extends Phaser.Scene {
       fontFamily: FONT,
       fontSize: '14px',
       color: '#ffd860',
+      stroke: '#1a1420',
+      strokeThickness: 4,
+    });
+
+    this.diamondIcon = this.add.image(96, 125, 'item_icons', 'diamond').setScale(2);
+    this.diamondLabel = this.add.text(108, 116, '', {
+      fontFamily: FONT,
+      fontSize: '14px',
+      color: '#8ff0ff',
       stroke: '#1a1420',
       strokeThickness: 4,
     });
@@ -467,7 +478,7 @@ export class UIScene extends Phaser.Scene {
     });
 
     // Esc: close what is open, or pause the game
-    this.pause = new PauseMenu(this, () => this.returnToTitle());
+    this.pause = new PauseMenu(this, () => this.leaveWorld('Title'), () => this.leaveWorld('Lobby'));
     this.input.keyboard!.on('keydown-ESC', () => {
       if (this.workbench.open || this.cook.open) return; // these close themselves
       if (this.coopPanel.open) {
@@ -714,6 +725,10 @@ export class UIScene extends Phaser.Scene {
     }
     const gold = 'Gold: ' + memory.itemCount('gold');
     if (this.goldLabel.text !== gold) this.goldLabel.setText(gold);
+    const diamonds = String(memory.itemCount('diamond'));
+    if (this.diamondLabel.text !== diamonds) this.diamondLabel.setText(diamonds);
+    this.diamondIcon.setX(this.goldLabel.x + this.goldLabel.width + 18);
+    this.diamondLabel.setX(this.diamondIcon.x + 11);
     this.updateClock();
     this.updateCoop();
     this.dialogue.update(delta);
@@ -812,7 +827,7 @@ export class UIScene extends Phaser.Scene {
     const text = sky
       ? `Day ${c.day} · ${c.event === 'winter-festival' ? 'Winter Festival' : c.event === 'harvest-night' ? 'Harvest Night' : c.season} · ${timeLabel(c)} · ${WEATHER_NAMES[c.weather]}`
       : `Day ${c.day} · ${timeLabel(c)}`;
-    this.clockLabel.setX(this.goldLabel.x + this.goldLabel.width + 14);
+    this.clockLabel.setX(this.diamondLabel.x + this.diamondLabel.width + 14);
     if (this.clockLabel.text !== text) {
       this.clockLabel.setText(text);
       this.drawHudBox(Math.max(this.hudWidth, this.clockLabel.x + this.clockLabel.width + 4));
@@ -836,12 +851,12 @@ export class UIScene extends Phaser.Scene {
     }
   }
 
-  /** Save, then leave the world for the title screen. */
-  private returnToTitle(): void {
+  /** Save, then leave the world for the title screen or the lobby (with its market open). */
+  private leaveWorld(to: 'Title' | 'Lobby'): void {
     coop.leave();
     this.game.events.emit('request-save');
     this.scene.stop('World');
-    this.scene.start('Title');
+    this.scene.start(to, { mode: 'continue', market: true });
   }
 
   private drawHudBox(width: number): void {

@@ -98,6 +98,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'dig', name: 'Treasure Hunter', desc: 'Find 3 buried treasures', value: treasuresFound, goal: 3, gold: 80 },
   { id: 'digall', name: 'X Marks the Spot', desc: 'Find every buried treasure', value: treasuresFound, goal: TREASURES.length, gold: 300 },
   { id: 'legends', name: 'Legend of Legends', desc: 'Defeat the three hidden legends', value: relicsFound, goal: LEGENDS.length, gold: 400, secret: true },
+  { id: 'fashion', name: 'Fashion Star', desc: 'Own 5 things from the clothes market', value: (m) => countFlags(m, 'own_'), goal: 5, gold: 100 },
   { id: 'photo', name: 'Say Cheese', desc: 'Take a picture in photo mode (V)', value: (m) => m.num('photos'), goal: 1, gold: 20 },
   { id: 'daily', name: 'Daily Hero', desc: 'Complete 10 daily quests', value: (m) => m.num('dailyDone'), goal: 10, gold: 120 },
   { id: 'loyal', name: 'Loyal Friend', desc: 'Play 7 days in a row', value: (m) => m.num('loginStreak'), goal: 7, gold: 150 },
@@ -136,6 +137,8 @@ const DAILY_TEXT: Record<DailyKind, (n: number) => string> = {
 export const DAILY_GOLD = 40;
 export const DAILY_XP = 25;
 export const DAILY_BONUS = 80;
+/** for all three quests of the day */
+export const DAILY_DIAMONDS = 2;
 
 function counter(m: Memory, kind: DailyKind): number {
   switch (kind) {
@@ -214,10 +217,18 @@ export function dailyView(m: Memory, f: Facts): DailyView[] {
 
 // ---------------------------------------------------------------- checking
 
+/** Diamonds that come with an achievement: the hard ones give more. */
+export function diamondsFor(gold: number): number {
+  return gold >= 300 ? 5 : gold >= 200 ? 3 : gold >= 100 ? 2 : gold >= 50 ? 1 : 0;
+}
+
+const plusDiamonds = (n: number) => (n ? `, +${n} diamond${n === 1 ? '' : 's'}` : '');
+
 export interface Reward {
   /** message for the player */
   text: string;
   gold: number;
+  diamonds?: number;
   xp: number;
 }
 
@@ -231,7 +242,8 @@ export function checkProgress(m: Memory, f: Facts): Reward[] {
     if (unlocked(m, a.id)) continue;
     if (a.value(m, f) >= a.goal) {
       m.set('ach_' + a.id);
-      out.push({ text: `Achievement unlocked: ${a.name}!\n+${a.gold} gold`, gold: a.gold, xp: 0 });
+      const diamonds = diamondsFor(a.gold);
+      out.push({ text: `Achievement unlocked: ${a.name}!\n+${a.gold} gold${plusDiamonds(diamonds)}`, gold: a.gold, diamonds, xp: 0 });
     }
   }
   const state = dailyState(m, f);
@@ -246,7 +258,7 @@ export function checkProgress(m: Memory, f: Facts): Reward[] {
   if (!state.bonus && state.quests.every((q) => q.done)) {
     state.bonus = true;
     changed = true;
-    out.push({ text: `All of today's quests are done!\nBonus: +${DAILY_BONUS} gold`, gold: DAILY_BONUS, xp: 0 });
+    out.push({ text: `All of today's quests are done!\nBonus: +${DAILY_BONUS} gold${plusDiamonds(DAILY_DIAMONDS)}`, gold: DAILY_BONUS, diamonds: DAILY_DIAMONDS, xp: 0 });
   }
   if (changed) m.set('daily', JSON.stringify(state));
   return out;
@@ -266,8 +278,10 @@ export function claimLogin(m: Memory): Reward | null {
   m.set('loginDate', date);
   m.set('loginStreak', streak);
   const gold = LOGIN_GOLD[Math.min(streak, LOGIN_GOLD.length) - 1];
+  // one diamond a day, five every seventh day in a row
+  const diamonds = streak % 7 === 0 ? 5 : 1;
   const days = streak === 1 ? 'Welcome back!' : `${streak} days in a row!`;
-  return { text: `Daily reward: +${gold} gold\n${days}${streak >= 7 ? ' (the best gift)' : ''}`, gold, xp: 0 };
+  return { text: `Daily reward: +${gold} gold${plusDiamonds(diamonds)}\n${days}${streak >= 7 ? ' (the best gift)' : ''}`, gold, diamonds, xp: 0 };
 }
 
 export function loginStreak(m: Memory): number {
