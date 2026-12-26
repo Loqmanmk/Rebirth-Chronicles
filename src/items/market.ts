@@ -2,12 +2,14 @@ import { FREE_OUTFITS, OUTFITS } from '../art/playerLook';
 import type { Memory } from '../story/memory';
 import { ACHIEVEMENTS, diamondsFor, unlocked } from '../systems/achievements';
 import type { HeroId } from '../three/animeHero';
+import { ownedPets } from '../story/pets';
 import { DIAMONDS } from './diamonds';
+import { HATS, type HatId } from './hats';
 import { MAX_WEAPON_LEVEL, WEAPONS, WEAPON_LEVELS, ownsWeapon, weaponLevel, type Price, type WeaponId } from './weapons';
 import { CLOTHES_SETS, outfitsFor, wornBy, type OutfitId, type Worn } from './clothes';
 
 /**
- * The market of clothes and weapons (in the lobby): what is for sale, prices, and what you own.
+ * The market of clothes, weapons and hats for pets (in the lobby): what is for sale, prices, and what you own.
  * What you own is a flag 'own_...' (kept from one life to the next).
  */
 
@@ -38,6 +40,8 @@ export interface ShopItem {
   /** its colour, for the button (weapons have a picture) */
   swatch: string;
   weapon?: WeaponId;
+  /** a hat for the pets */
+  hat?: HatId;
   /** the next level of a weapon you own, and the hero level it needs */
   upgrade?: { to: number; hero: number };
   price: Price;
@@ -100,6 +104,11 @@ export function weaponMarket(): ShopItem[] {
   return WEAPONS.flatMap((w) => (w.price ? [{ id: 'wpn_' + w.id, name: w.name, swatch: '#ffffff', price: w.price, weapon: w.id }] : []));
 }
 
+/** Little hats: one fits all your pets. */
+export function hatMarket(): ShopItem[] {
+  return HATS.map((h) => ({ id: 'hat_' + h.id, name: h.name, swatch: '#ffffff', price: h.price, hat: h.id }));
+}
+
 /** The next level of every weapon you own (at the last one: price {}, and shopState says 'owned'). */
 export function upgradeMarket(m: Memory): ShopItem[] {
   return WEAPONS.filter((w) => ownsWeapon(m, w.id)).map((w) => {
@@ -116,6 +125,7 @@ export function shopState(m: Memory, item: ShopItem, heroLevel: number): 'owned'
     if (heroLevel < item.upgrade.hero) return 'needs';
     return m.canPay(item.price) ? 'ok' : 'poor';
   }
+  if (item.hat && ownedPets(m).length === 0) return 'needs';
   if (m.has(item.id)) return 'owned';
   if (item.needs && !m.has('own_' + item.needs)) return 'needs';
   return m.canPay(item.price) ? 'ok' : 'poor';

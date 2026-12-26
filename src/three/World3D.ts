@@ -23,6 +23,7 @@ import { poseDance, resetDance } from './dances';
 import { buildMonster, type MonsterRig } from './monsters';
 import { Sky3D } from './sky3d';
 import type { Worn } from '../items/clothes';
+import type { HatId } from '../items/hats';
 import { animeHero, animeOn, friendHero, type AnimeHero, type HeroId } from './animeHero';
 import { awakeLevel, cleanWeapon, cleanWeaponLevel, heldWeapon } from '../items/weapons';
 import { carryWeapon, poseSwing, restSwing, swingTime } from './weapons';
@@ -1038,6 +1039,7 @@ export class World3D {
     rig.root.rotation.y = m.yaw;
     rig.root.scale.set(size, size * Math.min(1, squish), size);
     rig.root.visible = e.visible && e.alpha > 0.03;
+    rig.wear?.((e.getData('hat') as HatId | undefined) ?? null);
     rig.animate(this.time.value + x * 0.37, m.walk, moving);
 
     // white flash when hit, fading away when it dies

@@ -80,7 +80,7 @@ point of the story (with the right level, spells, guild and items). It is not in
 ### More to make the world alive (and to play with friends)
 
 - [x] Step 14 — Day and night, 4 seasons, weather (rain, storms, snow, fog), Winter Festival and Harvest Night (real calendar)
-- [x] Step 15 — 60 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
+- [x] Step 15 — 61 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
 - [x] Step 16 — Friendships with 17 people (T): chat, one gift a day, hearts and secrets; 8 side missions; wildflowers to pick
 - [x] Step 17 — Four pets to befriend (P): fox pup, baby slime, library owl, baby drake. They follow you, fight, grow, and each has a talent
 - [x] Step 18 — Fishing (12 fish in water, lava, the void and the sky) and cooking (6 recipes, meals that make you stronger for a while)
@@ -99,6 +99,7 @@ point of the story (with the right level, spells, guild and items). It is not in
 - [x] Step 28 — New complete outfits made in VRoid Studio, sold in the market: the Snow bear (girls, with a hood and ears) and the Royal captain (boys), 6 colours each. To add one: a `.vrm` in `public/characters/`, a line in `EXTRA_CLOTHES` (`src/three/animeHero.ts`) and its colours in `src/items/clothes.ts`
 - [x] Step 29 — A daily surprise chest in the lobby (gold, diamonds, a new dance or a new colour; every 7th one always has something new) and 10 funny emotes with L: villagers answer, and a friend in co-op sees them. Chances: `src/systems/chest.ts`. To add a dance: a line in `src/items/emotes.ts` and its moves in `src/three/dances.ts`
 - [x] Step 30 — Mini-games with a friend at the Fairground (O > Mini-games): slime football, a race and a fishing contest, with prizes for both (the good ones for the first 3 games of a day). They can also be practised alone. The games: `src/minigames/FriendGames.ts`; the place, with its race track: `src/world/fairMap.ts`; prizes: `src/minigames/gameTable.ts`
+- [x] Step 31 — Your pet in the lobby, next to your hero (tap it, or P), and 10 little hats in the market (Hats). One hat fits all your pets, you can turn the pet all the way around to see it, and it shows in the game and to your co-op friend. The hats: `src/items/hats.ts` (prices), `src/three/hats.ts` (3D), `src/art/hatArt.ts` (2D)
 
 ## Project structure
 

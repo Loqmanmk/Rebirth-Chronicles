@@ -103,6 +103,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'digall', name: 'X Marks the Spot', desc: 'Find every buried treasure', value: treasuresFound, goal: TREASURES.length, gold: 300 },
   { id: 'legends', name: 'Legend of Legends', desc: 'Defeat the three hidden legends', value: relicsFound, goal: LEGENDS.length, gold: 400, secret: true },
   { id: 'fashion', name: 'Fashion Star', desc: 'Own 5 things from the clothes market', value: (m) => countFlags(m, 'own_'), goal: 5, gold: 100 },
+  { id: 'hats', name: 'Hat Collector', desc: 'Own 5 hats for your pets', value: (m) => countFlags(m, 'hat_'), goal: 5, gold: 120 },
   { id: 'arms', name: 'Weapon Master', desc: 'Own 5 weapons from the weapon market', value: (m) => countFlags(m, 'wpn_'), goal: 5, gold: 150 },
   { id: 'smith', name: 'Living Legend', desc: 'Bring a weapon to level 5', value: (m) => Math.max(...WEAPONS.map((w) => weaponLevel(m, w.id))), goal: MAX_WEAPON_LEVEL, gold: 200 },
   { id: 'dances', name: 'Dance Star', desc: 'Find every dance in the daily chests', value: (m) => emotesOwned(m).length, goal: EMOTES.length, gold: 200 },

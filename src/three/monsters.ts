@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import type { HatId } from '../items/hats';
+import { buildHat } from './hats';
 import { faceted, OUTLINE } from './models';
 
 /**
@@ -17,6 +19,32 @@ export interface MonsterRig {
   base: THREE.Color[];
   /** how high it floats above the ground (flying monsters) */
   hover: number;
+  /** pets: put a hat on (null: none) */
+  wear?: (hat: HatId | null) => void;
+}
+
+/** A pet that can wear a hat. at: the top of the head, as seen from `head`; under: hidden by the hat. */
+function withHat(rig: MonsterRig, head: THREE.Object3D, at: { y: number; z: number; size: number; tilt?: number }, under: THREE.Object3D[] = []): MonsterRig {
+  let on: HatId | null = null;
+  let hat: THREE.Group | null = null;
+  const { animate } = rig;
+  rig.wear = (want) => {
+    if (want === on) return;
+    on = want;
+    if (hat) head.remove(hat);
+    hat = want ? buildHat(want) : null;
+    for (const o of under) o.visible = !hat;
+    if (!hat) return;
+    hat.position.set(0, at.y, at.z);
+    hat.rotation.x = at.tilt ?? 0;
+    hat.scale.setScalar(at.size);
+    head.add(hat);
+  };
+  rig.animate = (t, walk, moving) => {
+    animate(t, walk, moving);
+    (hat?.userData.tick as ((t: number) => void) | undefined)?.(t);
+  };
+  return rig;
 }
 
 const gradient = (() => {
@@ -588,12 +616,13 @@ const petFox: Build = () => {
   k.part(tail, capsule(0.1, 0.22), fur, 0, 0.1, -0.13, -0.9);
   k.part(tail, ball(0.1), '#fff4e4', 0, 0.23, -0.28);
   const l = legs(k, body, '#4a2a1a', 0.09, 0.15, -0.15, 0.24, 0.04);
-  return k.done((t, walk, moving) => {
+  const rig = k.done((t, walk, moving) => {
     walkLegs(l, walk * 1.6, moving, 0.9);
     tail.rotation.y = Math.sin(t * (moving ? 9 : 4)) * 0.45;
     body.position.y = moving ? Math.abs(Math.sin(walk * 1.6)) * 0.07 : 0;
     head.rotation.z = moving ? 0 : Math.sin(t * 0.9) * 0.18;
   });
+  return withHat(rig, head, { y: 0.155, z: 0.03, size: 0.95 });
 };
 
 const petSlime: Build = () => {
@@ -604,16 +633,17 @@ const petSlime: Build = () => {
     k.part(blob, ball(0.04, 8), '#1a1420', 0.09 * s, 0.27, 0.24).scale.set(0.8, 1.3, 0.5);
     k.part(blob, ball(0.035, 6), '#ff9ab0', 0.16 * s, 0.19, 0.21).scale.z = 0.4;
   }
-  k.part(blob, cyl(0.015, 0.02, 0.14, 5), '#3f8a46', 0, 0.5, 0);
+  const stem = k.part(blob, cyl(0.015, 0.02, 0.14, 5), '#3f8a46', 0, 0.5, 0);
   const leaf = k.pivot(blob, 0, 0.56, 0);
   k.part(leaf, ball(0.09, 8), '#62b84a', 0.08, 0, 0).scale.set(1.3, 0.3, 0.8);
-  return k.done((t, walk, moving) => {
+  const rig = k.done((t, walk, moving) => {
     const hop = moving ? Math.abs(Math.sin(walk * 0.9)) : 0;
     blob.position.y = hop * 0.22;
     const squash = moving ? 0.88 + hop * 0.25 : 1 + Math.sin(t * 4) * 0.05;
     blob.scale.set(1 / Math.sqrt(squash), squash, 1 / Math.sqrt(squash));
     leaf.rotation.z = Math.sin(t * 5) * 0.25;
   });
+  return withHat(rig, blob, { y: 0.425, z: 0, size: 1.15 }, [stem, leaf]);
 };
 
 const petOwl: Build = () => {
@@ -632,12 +662,13 @@ const petOwl: Build = () => {
     k.part(p, ball(0.2, 10), '#6a5a9a', 0.17 * s, 0, 0).scale.set(1.2, 0.22, 0.8);
     return p;
   });
-  return k.done((t) => {
+  const rig = k.done((t) => {
     const f = Math.sin(t * 8) * 0.6;
     wings[0].rotation.z = -f;
     wings[1].rotation.z = f;
     body.position.y = Math.sin(t * 2.6) * 0.08;
   }, 0.75);
+  return withHat(rig, body, { y: 0.555, z: 0.01, size: 1 });
 };
 
 const petDrake: Build = () => {
@@ -663,7 +694,7 @@ const petDrake: Build = () => {
   k.part(tail, cone(0.09, 0.42, 7), skin, 0, 0, -0.19, -Math.PI / 2);
   k.part(tail, ball(0.07, 8), '#ff9a30', 0, 0, -0.42, 0, 0, 0, 0.8);
   legs(k, body, '#3a7ac0', 0.11, 0.1, -0.1, 0.16, 0.045);
-  return k.done((t) => {
+  const rig = k.done((t) => {
     const f = Math.sin(t * 11) * 0.6;
     wings[0].rotation.z = 0.2 - f;
     wings[1].rotation.z = -0.2 + f;
@@ -671,6 +702,7 @@ const petDrake: Build = () => {
     body.position.y = Math.sin(t * 3.4) * 0.07;
     head.rotation.z = Math.sin(t * 1.1) * 0.1;
   }, 0.45);
+  return withHat(rig, head, { y: 0.155, z: 0.03, size: 0.95 });
 };
 
 const MONSTERS: Record<string, Build> = {

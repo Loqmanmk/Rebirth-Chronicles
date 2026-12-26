@@ -2,9 +2,12 @@ import type Phaser from 'phaser';
 import * as THREE from 'three';
 import { palette, type Look } from '../art/playerLook';
 import type { Worn } from '../items/clothes';
+import type { HatId } from '../items/hats';
 import type { Weapon } from '../items/weapons';
+import type { PetId } from '../story/pets';
 import { animeHero, animeOn, type AnimeHero, type HeroAge } from './animeHero';
 import { buildModel } from './buildings';
+import { buildMonster, type MonsterRig } from './monsters';
 import { buildBushes, buildCharacter, buildPines, buildRocks, mesh, toon, type CharRig } from './models';
 import { STAGE_BODY, animateRig, drawStage, hideStage, strikePose, type Pose } from './World3D';
 
@@ -16,6 +19,14 @@ const SHAPE: Record<HeroAge, { size: number; head: number }> = {
   child: STAGE_BODY.player,
   teen: STAGE_BODY.player_teen,
   adult: { size: 1, head: 1 },
+};
+
+const GROUND = -0.16;
+/** where the pet sits: a small hero has a closer camera */
+const PET_AT: Record<HeroAge, { x: number; z: number }> = {
+  child: { x: 0.58, z: 0.6 },
+  teen: { x: 0.64, z: 0.62 },
+  adult: { x: 0.72, z: 0.62 },
 };
 
 /**
@@ -45,6 +56,8 @@ export class LobbyStage {
   private swingAt = 1;
   private left = false;
   private time = 0;
+  private look = new THREE.Vector3();
+  private spare = new THREE.Vector3();
   private shownZoom = 0;
   private flies: THREE.Points;
   private sky: THREE.CanvasTexture;
@@ -52,6 +65,18 @@ export class LobbyStage {
   private chestBox: THREE.Group | null = null;
   private chestOpen: boolean | null = null;
   private shaking = 0;
+  /** your pet, next to the hero */
+  private pet: MonsterRig | null = null;
+  private petKey: PetId | null = null;
+  private petSize = 1;
+  private petFacing = false;
+  /** seconds left of happy jumps */
+  private petJoy = 0;
+  /** the camera is with the pet (to try hats on), and turning turns the pet */
+  petFirst = false;
+  petYaw = 0;
+  /** 0 hero ... 1 pet: where the camera is now */
+  private atPet = 0;
 
   constructor(
     private game: Phaser.Game,
@@ -120,6 +145,60 @@ export class LobbyStage {
     this.scene.add(this.chestBox);
   }
 
+  /** Who stands next to the hero, and what they wear. (Call it whenever; only changes cost something.) */
+  companion(id: PetId | null, hat: HatId | null, level: number): void {
+    if (id !== this.petKey) {
+      this.petKey = id;
+      if (this.pet) {
+        this.scene.remove(this.pet.root);
+        clear(this.pet.root);
+        this.pet.mats.forEach((m) => m.dispose());
+      }
+      this.pet = id ? buildMonster('pet_' + id) : null;
+      if (this.pet) this.scene.add(this.pet.root);
+      this.petYaw = 0;
+      this.petJoy = 0;
+    }
+    this.petSize = (0.85 + level * 0.06) * 0.8; // it grows as in the world
+    this.pet?.wear?.(hat);
+  }
+
+  /** The pet jumps for joy, looking at you. */
+  petHappy(): void {
+    this.petJoy = 1.3;
+    this.petFacing = true;
+  }
+
+  /** You turn it yourself. */
+  turnPet(by: number): void {
+    this.petFacing = false;
+    this.petYaw += by;
+  }
+
+  /** Where the pet's head is on the screen (960 x 540), for its words and your taps. */
+  petSpot(): { x: number; y: number } | null {
+    if (!this.pet) return null;
+    const p = this.pet.root.position.clone();
+    p.y += 0.45 * this.petSize;
+    p.project(this.camera);
+    return { x: ((p.x + 1) / 2) * 960, y: ((1 - p.y) / 2) * 540 };
+  }
+
+  private drawPet(dt: number): void {
+    if (!this.pet) return;
+    const joy = this.petJoy > 0;
+    this.petJoy = Math.max(0, this.petJoy - dt);
+    if (this.petFacing) this.petYaw += (0 - Math.atan2(Math.sin(this.petYaw), Math.cos(this.petYaw))) * Math.min(1, dt * 7);
+    const { root, hover } = this.pet;
+    const at = PET_AT[this.age];
+    // (flying pets stay a little lower here, next to the hero's hand)
+    const y = GROUND + hover * 0.75 * this.petSize + (joy ? Math.abs(Math.sin(this.petJoy * 7.25)) * 0.28 : 0);
+    root.position.set(at.x, y, at.z);
+    root.rotation.y = -0.22 + this.petYaw;
+    root.scale.setScalar(this.petSize);
+    this.pet.animate(this.time, this.time * 5, joy);
+  }
+
   /** Something is moving inside! */
   shake(): void {
     this.shaking = 0.6;
@@ -158,7 +237,8 @@ export class LobbyStage {
 
     if (this.poseLeft > 0 && (this.poseLeft -= dt) <= 0) this.pose = 'none';
     if (this.facing) this.yaw += (0.15 - this.yaw) * Math.min(1, dt * 7);
-    this.yaw += this.spin * dt;
+    if (this.petFirst) this.petYaw += this.spin * dt;
+    else this.yaw += this.spin * dt;
     this.spin *= Math.exp(-3.2 * dt);
     if (Math.abs(this.spin) < 0.01) this.spin = 0;
     rig.root.rotation.y = this.yaw;
@@ -175,6 +255,7 @@ export class LobbyStage {
     carryWeapon(rig, swinging || this.pose === 'hero');
     anime?.update(0, false, this.pose, dt, this.time);
 
+    this.drawPet(dt);
     if (this.chestBox) {
       this.shaking = Math.max(0, this.shaking - dt);
       const k = this.shaking / 0.6;
@@ -189,7 +270,17 @@ export class LobbyStage {
     const tall = TALL[this.age];
     const far = 3.1 + tall * 1.5;
     this.camera.position.set(0, THREE.MathUtils.lerp(tall * 0.68, tall * 0.88, z), THREE.MathUtils.lerp(far, 2.3, z));
-    this.camera.lookAt(0, THREE.MathUtils.lerp(tall * 0.47, tall * 0.8, z), 0);
+    this.look.set(0, THREE.MathUtils.lerp(tall * 0.47, tall * 0.8, z), 0);
+    // over to the pet, and back
+    this.atPet += ((this.petFirst && this.pet ? 1 : 0) - this.atPet) * Math.min(1, dt * 6);
+    if (this.atPet > 0.001 && this.pet) {
+      const at = PET_AT[this.age];
+      const middle = GROUND + (0.42 + this.pet.hover * 0.75) * this.petSize;
+      const near = THREE.MathUtils.lerp(2.1, 1.45, z);
+      this.camera.position.lerp(this.spare.set(at.x, middle + 0.28, at.z + near), this.atPet);
+      this.look.lerp(this.spare.set(at.x, middle, at.z), this.atPet);
+    }
+    this.camera.lookAt(this.look);
     drawStage(this.game, this.scene, this.camera);
   }
 

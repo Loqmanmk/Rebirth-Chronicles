@@ -1,10 +1,12 @@
 import Phaser from 'phaser';
+import { FlatHat } from '../art/hatArt';
 import { ensureFriendLook } from '../art/playerLook';
 import type { FriendInfo } from '../online/coop';
 import type { Weapon } from '../items/weapons';
 import { drawSwing } from '../entities/swing';
 import type { EmoteId } from '../items/emotes';
-import { PETS } from '../story/pets';
+import type { HatId } from '../items/hats';
+import { PETS, type PetId } from '../story/pets';
 import { use3D } from '../three/World3D';
 import { STAGE_SKIN, stageForLevel } from '../systems/progression';
 
@@ -28,6 +30,7 @@ export interface FriendState {
   busy: boolean;
   dead: boolean;
   pet: string | null;
+  petHat: HatId | null;
   emote: EmoteId | null;
 }
 
@@ -49,6 +52,7 @@ export class Friend {
   private shadow: Phaser.GameObjects.Image;
   private label: Phaser.GameObjects.Text;
   private pet: Phaser.GameObjects.Sprite | null = null;
+  private flatHat = new FlatHat();
   private petId: string | null = null;
   private bubble: Phaser.GameObjects.Text | null = null;
   private skin = '';
@@ -114,7 +118,7 @@ export class Friend {
     const top = this.y - sprite.height / 2 - 6 - this.taller();
     this.label.setPosition(this.x, top);
     this.bubble?.setPosition(this.x, top - 9);
-    this.walkPet(s.pet, delta);
+    this.walkPet(s.pet, s.petHat, delta);
   }
 
   /** An anime hero is taller than the 2D picture: their name goes higher, not over the face. */
@@ -124,11 +128,12 @@ export class Friend {
   }
 
   /** Their pet trots behind them. */
-  private walkPet(id: string | null, delta: number): void {
+  private walkPet(id: string | null, hat: HatId | null, delta: number): void {
     if (id !== this.petId) {
       this.petId = id;
       this.pet?.destroy();
       this.pet = null;
+      this.flatHat.destroy();
       if (id && Object.prototype.hasOwnProperty.call(PETS, id)) {
         this.pet = this.scene.add.sprite(this.x - 14, this.y + 6, 'pet_' + id, 'a').setScale(0.9);
         this.pet.play(`pet_${id}-move`);
@@ -144,6 +149,8 @@ export class Friend {
       this.pet.setFlipX(Math.cos(a) < 0);
     }
     this.pet.setDepth(this.pet.y + 6);
+    this.pet.setData('hat', hat);
+    if (!use3D()) this.flatHat.update(this.pet, id as PetId, hat);
   }
 
   say(text: string): void {
@@ -176,5 +183,6 @@ export class Friend {
   destroy(): void {
     for (const o of [this.sprite, this.shadow, this.label, this.pet, this.bubble]) o?.destroy();
     this.bubble = null;
+    this.flatHat.destroy();
   }
 }

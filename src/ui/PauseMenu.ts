@@ -143,7 +143,7 @@ export class PauseMenu {
       case 'progress':
         return 'Achievements and daily quests';
       case 'market':
-        return 'Market: clothes and weapons';
+        return 'Market: clothes, weapons, hats';
       case 'coop':
         return coop.connected ? `Playing with ${coop.friend?.name}` : 'Play with a friend';
       case 'music':

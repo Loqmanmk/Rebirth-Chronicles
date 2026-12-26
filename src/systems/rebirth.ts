@@ -100,7 +100,7 @@ const KEEP = new Set([
   'life', 'lives', 'heroName', 'look', 'hero', 'photos', 'goldSlimes', 'dailyDone', 'loginDate', 'loginStreak', 'decor', 'decorCleared',
   'pastKills', 'pastSword', 'pastCasts', 'pastSlimes', 'gemGift', 'weapon', 'chestDate', 'chests', 'mgDate', 'mgToday', 'mgPlayed', 'mgWon',
 ]);
-const KEEP_PREFIX = ['ach_', 'caught_', 'fishBest_', 'cooked_', 'knows_', 'soul_', 'festivalGift', 'sawEnding_', 'wear_', 'own_', 'wpn_', 'wlv_', 'emo_', 'gemHelp_', 'mgBest_'];
+const KEEP_PREFIX = ['ach_', 'caught_', 'fishBest_', 'cooked_', 'knows_', 'soul_', 'festivalGift', 'sawEnding_', 'wear_', 'own_', 'wpn_', 'wlv_', 'emo_', 'gemHelp_', 'mgBest_', 'hat_', 'petHat_'];
 
 const sum = (r: Record<string, number>) => Object.values(r).reduce((a, b) => a + b, 0);
 
@@ -134,7 +134,7 @@ export function beBornAgain(m: Memory, power: PowerId, level: number): void {
     for (const k of ['petName_' + pet, 'petXp_' + pet]) if (m.flags[k] !== undefined) kept[k] = m.flags[k];
   }
 
-  // diamonds, clothes and weapons belong to the soul; gold stays behind
+  // diamonds, clothes, weapons and hats belong to the soul; gold stays behind
   const diamonds = m.itemCount('diamond');
   m.reset();
   m.flags = kept;

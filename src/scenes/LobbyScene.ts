@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
+import { FlatHat } from '../art/hatArt';
 import { sound } from '../audio/sound';
 import { OUTFITS, TROUSERS, ensurePlayerLook, heroName, lookFromMemory, saveLook, type Look } from '../art/playerLook';
 import { playerGuild, GUILD_BY_ID } from '../guilds/guilds';
 import { outfitOf, outfitsFor, putOn, wornBy } from '../items/clothes';
 import { DIAMONDS } from '../items/diamonds';
 import { EMOTES, emotesOwned } from '../items/emotes';
-import { buy, marketFor, ownsClassic, ownsDye, ownsSet, shopState, upgradeMarket, weaponMarket, welcomeGift, type ShopItem } from '../items/market';
+import { HATS, ownsHat, wearHat, wornHat, type HatId } from '../items/hats';
+import { buy, hatMarket, marketFor, ownsClassic, ownsDye, ownsSet, shopState, upgradeMarket, weaponMarket, welcomeGift, type ShopItem } from '../items/market';
 import {
   WEAPONS, awakeLevel, cleanWeapon, heldWeapon, holdWeapon, levelText, ownsWeapon,
   weaponBars, weaponCooldown, weaponDamage, weaponLevel, type Weapon,
@@ -13,6 +15,7 @@ import {
 import { isTouchDevice } from '../input/touch';
 import { INTRO_CARDS } from '../story/chapter1';
 import { memory } from '../story/memory';
+import { activePet, ownedPets, petLevel, petName, type PetId } from '../story/pets';
 import { DAILY_DIAMONDS, dailyView, loginStreak } from '../systems/achievements';
 import { blessings } from '../story/chapter4';
 import { STAGE_SKIN, ageForLevel, stageForLevel, statsFor } from '../systems/progression';
@@ -38,11 +41,12 @@ export interface LobbyData {
   market?: boolean;
 }
 
-/** the lines you can choose with the keys: 0 outfit, 1 colour, 2 weapon, then */
-const MARKET = 3;
-const PLAY = 4;
-type Tab = 'clothes' | 'weapons' | 'upgrades';
-const TABS: Tab[] = ['clothes', 'weapons', 'upgrades'];
+/** what you can choose with the keys: the lines (0, 1, 2...), then these two */
+const MARKET = -2;
+const PLAY = -1;
+type Tab = 'clothes' | 'weapons' | 'upgrades' | 'hats';
+const TABS: Tab[] = ['clothes', 'weapons', 'upgrades', 'hats'];
+const TAB_NAMES: Record<Tab, string> = { clothes: 'Clothes', weapons: 'Weapons', upgrades: 'Upgrade', hats: 'Hats' };
 
 /** One line of the wardrobe. */
 interface Row {
@@ -68,12 +72,20 @@ const LINES = [
   ['hero', 'Slimes, beware!'],
 ] as const;
 
+/** what the pets say when you tap them */
+const PET_LINES: Record<PetId, string[]> = {
+  fox: ['Yip!', '*sniffs your pocket*', 'Yip yip!  (It wants cake.)'],
+  slime: ['Bloop.', 'Bloop?  Bloop!', '*wobbles proudly*'],
+  owl: ['Hoo.', '*looks at your outfit*', 'Hoo-hoo.  (You may go on.)'],
+  drake: ['Rrrr!', '*hiccups a tiny flame*', '*falls asleep for a second*'],
+};
+
 /**
  * The page before the game: see your hero, turn them all the way around, change their clothes and weapon, then PLAY.
  * The market opens here too: click something and the hero tries it on, before you buy.
  * Mouse / finger: drag the hero, wheel to come closer, tap them for a surprise.
- * A surprise chest waits next to the hero, once a day.
- * Keys: Up/Down a line, Left/Right change it, A/D turn, C the daily chest, L a dance, Enter to play (or buy), Esc back. In the market, Left/Right: clothes, weapons or upgrades.
+ * A surprise chest waits next to the hero, once a day. Your pet is there too: tap it, and buy it a hat.
+ * Keys: Up/Down a line, Left/Right change it, A/D turn, C the daily chest, L a dance, P your pet, Enter to play (or buy), Esc back. In the market, Left/Right: clothes, weapons, upgrades or hats.
  */
 export class LobbyScene extends Phaser.Scene {
   private mode: LobbyData['mode'] = 'new';
@@ -86,6 +98,10 @@ export class LobbyScene extends Phaser.Scene {
   private caption!: Phaser.GameObjects.Text;
   /** the 2D view: the weapon, next to the hero */
   private flatWeapon: Phaser.GameObjects.Image | null = null;
+  /** the 2D view: the pet */
+  private flatPet: Phaser.GameObjects.Sprite | null = null;
+  private flatHat = new FlatHat();
+  private petLine = 0;
   private heroLevel = 1;
   private bubble!: Phaser.GameObjects.Text;
   private play!: Phaser.GameObjects.Container;
@@ -126,6 +142,8 @@ export class LobbyScene extends Phaser.Scene {
     this.stage = null;
     this.flat = null;
     this.flatWeapon = null;
+    this.flatPet = null;
+    this.flatHat = new FlatHat();
     this.flatYaw = 0;
     this.pinch = 0;
     retryHeroes();
@@ -148,7 +166,7 @@ export class LobbyScene extends Phaser.Scene {
       ensurePlayerLook(this, this.look);
       this.add.ellipse(455, 420, 150, 26, 0x000000, 0.35);
       this.flat = this.add.sprite(455, 420, STAGE_SKIN[stage], 'down0').setOrigin(0.5, 1).setScale(8);
-      this.flatWeapon = this.add.image(565, 385, 'weapon_icons', heldWeapon(memory).id).setScale(4);
+      this.flatWeapon = this.add.image(565, 290, 'weapon_icons', heldWeapon(memory).id).setScale(4);
     }
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.stage?.close();
@@ -169,7 +187,7 @@ export class LobbyScene extends Phaser.Scene {
     this.drawPlay();
     if (gift) {
       this.save();
-      this.time.delayedCall(700, () => this.say(`A gift for you: ${gift} diamonds!\nTry the market: clothes and weapons.`, 5000));
+      this.time.delayedCall(700, () => this.say(`A gift for you: ${gift} diamonds!\nTry the market: clothes, weapons and hats.`, 5000));
     }
     if (this.openMarket) this.enterMarket();
 
@@ -265,7 +283,54 @@ export class LobbyScene extends Phaser.Scene {
   // ------------------------------------------------------------ right: the clothes
 
   private wardrobe(): Row[] {
-    return [...this.clothesRows(), this.weaponRow()];
+    return [...this.clothesRows(), this.weaponRow(), ...this.petRows()];
+  }
+
+  /** Who comes along, and their hat. (Nothing to choose before you have a pet.) */
+  private petRows(): Row[] {
+    const pets = ownedPets(memory);
+    if (pets.length === 0) return [];
+    const pet = activePet(memory);
+    const all: (PetId | null)[] = [...pets, null];
+    const who: Row = {
+      label: 'Pet',
+      value: pet ? `${petName(memory, pet)}  ·  Lv ${petLevel(memory, pet)}` : 'Nobody today',
+      colours: [],
+      index: all.indexOf(pet),
+      owned: all.map(() => true),
+      wear: (i) => {
+        memory.set('petActive', all[i] ?? '');
+        if (all[i]) this.time.delayedCall(50, () => this.petHello());
+      },
+      shop: () => '',
+    };
+    if (!pet) return [who];
+    const hats: (HatId | null)[] = [null, ...HATS.map((h) => h.id)];
+    const worn = wornHat(memory, pet);
+    return [
+      who,
+      {
+        label: `${petName(memory, pet)}'s hat`,
+        value: HATS.find((h) => h.id === worn)?.name ?? 'No hat',
+        colours: [],
+        index: hats.indexOf(worn),
+        owned: hats.map((h) => !h || ownsHat(memory, h)),
+        wear: (i) => {
+          wearHat(memory, pet, hats[i]);
+          this.stage?.petHappy();
+        },
+        shop: (i) => 'hat_' + (hats[i] ?? HATS[0].id),
+      },
+    ];
+  }
+
+  /** Your pet; in the hat market also one you do not have with you (or not yet). */
+  private shownPet(): PetId | null {
+    return activePet(memory) ?? (this.shop?.tab === 'hats' ? ownedPets(memory)[0] ?? 'fox' : null);
+  }
+
+  private shownHat(pet: PetId): HatId | null {
+    return this.shop?.items[this.shop.at].hat ?? wornHat(memory, pet);
   }
 
   private weaponRow(): Row {
@@ -350,17 +415,21 @@ export class LobbyScene extends Phaser.Scene {
     this.rows.forEach((r) => r.destroy());
     const { x, w } = PANEL;
     const rows = this.wardrobe();
-    let y = 40;
+    if (this.selected >= rows.length) this.selected = rows.length - 1;
+    // with a pet there are more lines: all of them a little lower
+    const small = rows.length > 3;
+    const [labelY, valueY, dotsY] = small ? [11, 32, 58] : [15, 41, 77];
+    let y = small ? 14 : 40;
     this.rows = rows.map((row, i) => {
-      const h = row.colours.length ? 100 : 66;
+      const h = row.colours.length ? (small ? 74 : 100) : small ? 48 : 66;
       const on = i === this.selected;
       const c = this.add.container(x, y);
       const text = (tx: number, ty: number, s: string, size: number, color: string) => this.add.text(tx, ty, s, { fontFamily: FONT, fontSize: `${size}px`, color }).setOrigin(0.5);
       c.add(this.add.rectangle(0, 0, w, h, 0x120e24, 0.72).setOrigin(0).setStrokeStyle(on ? 2 : 1, on ? 0xffd860 : 0xc9a64a, on ? 1 : 0.6));
-      c.add(text(w / 2, 15, row.label, 15, on ? '#ffd860' : '#c9c0d8'));
-      c.add(text(w / 2, 41, row.value, 19, '#fff4d6'));
+      c.add(text(w / 2, labelY, row.label, small ? 13 : 15, on ? '#ffd860' : '#c9c0d8'));
+      c.add(text(w / 2, valueY, row.value, small ? 17 : 19, '#fff4d6'));
       for (const [ax, sign, d] of [[24, '◀', -1], [w - 24, '▶', 1]] as const) {
-        const arrow = text(ax, 41, sign, 22, '#ffd860').setPadding(12, 8, 12, 8).setInteractive({ useHandCursor: true });
+        const arrow = text(ax, valueY - (small ? 5 : 0), sign, 22, '#ffd860').setPadding(12, 8, 12, 8).setInteractive({ useHandCursor: true });
         arrow.on('pointerdown', () => this.step(i, d));
         c.add(arrow);
       }
@@ -368,15 +437,15 @@ export class LobbyScene extends Phaser.Scene {
       row.colours.forEach((col, k) => {
         const cx = w / 2 + (k - (row.colours.length - 1) / 2) * step;
         const dot = this.add
-          .circle(cx, 77, Math.min(10, step / 2 - 2), parseInt(col.slice(1), 16))
+          .circle(cx, dotsY, Math.min(10, step / 2 - 2), parseInt(col.slice(1), 16))
           .setAlpha(row.owned[k] ? 1 : 0.4)
           .setStrokeStyle(k === row.index ? 3 : 1, k === row.index ? 0xffffff : 0x07061a)
           .setInteractive({ useHandCursor: true });
         dot.on('pointerdown', () => this.choose(i, k));
         c.add(dot);
-        if (!row.owned[k]) c.add(text(cx, 77, '+', 16, '#ffffff'));
+        if (!row.owned[k]) c.add(text(cx, dotsY, '+', 16, '#ffffff'));
       });
-      y += h + 8;
+      y += h + (small ? 4 : 8);
       return c;
     });
     const on = (n: number) => this.selected === n;
@@ -411,13 +480,16 @@ export class LobbyScene extends Phaser.Scene {
     sound.sfx('confirm');
     this.shop = { tab: 'clothes', items: [], at: 0, first: 0, view: this.add.container(0, 0) };
     this.showMarket(true);
-    this.openTab(id?.startsWith('wpn_') ? 'weapons' : 'clothes', id);
+    this.openTab(id?.startsWith('wpn_') ? 'weapons' : id?.startsWith('hat_') ? 'hats' : 'clothes', id);
   }
 
   private openTab(tab: Tab, id?: string): void {
     if (!this.shop) return;
-    const items = tab === 'weapons' ? weaponMarket() : tab === 'upgrades' ? upgradeMarket(memory) : marketFor(use3D() ? heroId() : 'classic');
+    const items = tab === 'weapons' ? weaponMarket() : tab === 'upgrades' ? upgradeMarket(memory) : tab === 'hats' ? hatMarket() : marketFor(use3D() ? heroId() : 'classic');
     if (tab === 'upgrades') id ??= 'wlv_' + heldWeapon(memory).id;
+    const pet = activePet(memory);
+    const worn = tab === 'hats' && pet && wornHat(memory, pet);
+    if (worn) id ??= 'hat_' + worn;
     this.shop = { ...this.shop, tab, items };
     this.tryOn(Math.max(0, items.findIndex((i) => i.id === id)));
   }
@@ -432,6 +504,7 @@ export class LobbyScene extends Phaser.Scene {
   private leaveMarket(): void {
     this.shop?.view.destroy();
     this.shop = null;
+    this.bubble.setVisible(false);
     sound.sfx('select');
     this.dressFlat(this.look);
     this.drawWardrobe();
@@ -444,7 +517,8 @@ export class LobbyScene extends Phaser.Scene {
     const n = this.shop.items.length;
     this.shop.at = (at + n) % n;
     this.dressFlat(this.shownLook());
-    if (this.shop.tab !== 'clothes') {
+    if (this.shop.tab === 'hats') this.stage?.petHappy();
+    else if (this.shop.tab !== 'clothes') {
       this.stage?.face(true);
       this.stage?.swing();
     }
@@ -482,7 +556,7 @@ export class LobbyScene extends Phaser.Scene {
         this.openTab(t);
       });
       view.add(b);
-      text(x + 6 + (i + 0.5) * tabW, 36, { clothes: 'Clothes', weapons: 'Weapons', upgrades: 'Upgrade' }[t], 16, on ? '#ffffff' : '#8ff0ff').setOrigin(0.5);
+      text(x + 6 + (i + 0.5) * tabW, 36, TAB_NAMES[t], 14, on ? '#ffffff' : '#8ff0ff').setOrigin(0.5);
     });
     if (long) {
       const y = 58 + shown * rowH + 14;
@@ -513,6 +587,7 @@ export class LobbyScene extends Phaser.Scene {
       const colour = parseInt(item.swatch.slice(1), 16);
       // a whole outfit is a square, a colour is a circle
       if (item.weapon) view.add(this.add.image(x + 24, y, 'weapon_icons', item.weapon).setScale(1.6));
+      else if (item.hat) view.add(this.add.image(x + 24, y, 'hat_icons', item.hat).setScale(1.6));
       else view.add((item.whole ? this.add.rectangle(x + 24, y, 18, 18, colour) : this.add.circle(x + 24, y, 9, colour)).setStrokeStyle(1, 0xffffff, 0.7));
       text(x + 42, y, item.name + (item.whole ? ' (outfit)' : ''), 15, state === 'needs' ? '#9a92ac' : '#fff4d6');
       if (item.upgrade) text(x + w - 14, y, state === 'owned' ? 'Lv 5  best!' : 'Lv ' + (item.upgrade.to - 1), 14, state === 'owned' ? '#ffd860' : '#c9c0d8').setOrigin(1, 0.5);
@@ -542,12 +617,17 @@ export class LobbyScene extends Phaser.Scene {
       });
     }
 
+    if (tab === 'hats') {
+      view.add(this.add.rectangle(x, 388, w, 28, 0x120e24, 0.86).setOrigin(0).setStrokeStyle(1, 0x8ff0ff, 0.8));
+      text(x + w / 2, 402, 'One hat fits all your pets', 13, '#fff4d6').setOrigin(0.5);
+    }
+
     // the big button
     const [label, colour] = {
       ok: [item.upgrade ? 'UPGRADE' : 'BUY', 0x4ab8e0],
       owned: [item.weapon ? 'USE IT' : 'WEAR IT', 0x5aba78],
       poor: [memory.itemCount('gold') < (item.price.gold ?? 0) ? 'Not enough gold' : 'Not enough diamonds', 0x6a6478],
-      needs: [item.upgrade ? `You must be level ${item.upgrade.hero}` : 'Buy the outfit first', 0x6a6478],
+      needs: [item.upgrade ? `You must be level ${item.upgrade.hero}` : item.hat ? 'Find a pet first' : 'Buy the outfit first', 0x6a6478],
     }[state] as [string, number];
     const button = this.add.rectangle(x + w / 2, 452, w, 60, colour).setStrokeStyle(3, state === 'ok' || state === 'owned' ? 0xffffff : 0x9a92ac).setInteractive({ useHandCursor: true });
     button.on('pointerdown', () => this.pay());
@@ -604,7 +684,8 @@ export class LobbyScene extends Phaser.Scene {
     if (state === 'poor' || state === 'needs') {
       sound.sfx('hurt');
       const outfit = item.needs && outfitOf({ set: item.needs, dye: 0 }).name;
-      if (state === 'needs' && item.upgrade) this.say(`I am still too small for that!\nLevel ${item.upgrade.hero} will do it.`, 2400);
+      if (state === 'needs' && item.hat) this.say('We need a little friend first!\nA fox pup lives beside the north road of Willowbrook.', 4500);
+      else if (state === 'needs' && item.upgrade) this.say(`I am still too small for that!\nLevel ${item.upgrade.hero} will do it.`, 2400);
       else this.say(state === 'needs' ? `This colour is for the ${outfit}.` : 'Let us earn a little more first!', 2200);
       return;
     }
@@ -612,6 +693,11 @@ export class LobbyScene extends Phaser.Scene {
     // (making another weapon stronger does not take it in your hand)
     if (item.weapon && !(item.upgrade && bought)) holdWeapon(memory, item.weapon);
     if (item.worn) putOn(memory, heroId(), item.worn);
+    if (item.hat) {
+      const pet = this.shownPet()!;
+      wearHat(memory, pet, item.hat);
+      memory.set('petActive', pet); // it wants to show its new hat
+    }
     if (item.outfit !== undefined) {
       this.look.outfit = item.outfit;
       saveLook(memory, this.look);
@@ -620,11 +706,12 @@ export class LobbyScene extends Phaser.Scene {
     this.countMoney();
     if (bought) {
       sound.sfx('quest');
+      if (item.hat) this.petHello(HATS.find((h) => h.id === item.hat)!.line, 2800);
       this.stage?.face(true);
       // (the hero pose holds the weapon up)
       this.stage?.strike(item.weapon ? 'hero' : 'cheer', 2.2);
       if (item.upgrade) this.say(`${item.name}: level ${item.upgrade.to}!`, 2400);
-      else this.say(item.weapon === 'carp' ? 'It smells... powerful!' : 'I love it! Thank you!', 2400);
+      else if (!item.hat) this.say(item.weapon === 'carp' ? 'It smells... powerful!' : 'I love it! Thank you!', 2400);
     } else sound.sfx('confirm');
     if (bought && item.upgrade) this.shop.items = upgradeMarket(memory);
     if (state === 'owned') this.leaveMarket();
@@ -699,8 +786,8 @@ export class LobbyScene extends Phaser.Scene {
       // held still before letting go: no more spin
       if (this.stage && this.time.now - p.moveTime > 80) this.stage.spin = 0;
     });
-    area.on('pointerup', () => {
-      if (this.dragged < 6) this.greet();
+    area.on('pointerup', (p: Phaser.Input.Pointer) => {
+      if (this.dragged < 6) this.tap(p);
     });
     this.input.on('wheel', (_p: unknown, _o: unknown, _dx: number, dy: number) => {
       if (this.stage) this.stage.zoom = Phaser.Math.Clamp(this.stage.zoom - Math.sign(dy) * 0.2, 0, 1);
@@ -710,7 +797,8 @@ export class LobbyScene extends Phaser.Scene {
   }
 
   private turn(by: number): void {
-    if (this.stage) {
+    if (this.stage?.petFirst) this.stage.turnPet(by);
+    else if (this.stage) {
       this.stage.face(false);
       this.stage.yaw += by;
     }
@@ -733,17 +821,45 @@ export class LobbyScene extends Phaser.Scene {
     }
     if (code === 'KeyC') return this.chest.open();
     if (code === 'KeyL') return this.dance();
+    if (code === 'KeyP') return this.petHello();
     if (code === 'Escape' && this.chest.showing) return this.chest.dismiss();
     if (code === 'Escape') return this.leave('back');
     if (code === 'ArrowUp' || code === 'ArrowDown') {
-      this.selected = (this.selected + (code === 'ArrowDown' ? 1 : PLAY)) % (PLAY + 1);
+      const all = [...this.rows.map((_, i) => i), MARKET, PLAY];
+      this.selected = all[(all.indexOf(this.selected) + (code === 'ArrowDown' ? 1 : all.length - 1)) % all.length];
       sound.sfx('select');
       this.drawWardrobe();
-    } else if ((code === 'ArrowLeft' || code === 'ArrowRight') && this.selected < MARKET) {
+    } else if ((code === 'ArrowLeft' || code === 'ArrowRight') && this.selected >= 0) {
       this.step(this.selected, code === 'ArrowRight' ? 1 : -1);
     } else if (confirm) {
       if (this.selected === MARKET) this.enterMarket();
       else this.leave('play');
+    }
+  }
+
+  /** You tapped the hero, or their pet. */
+  private tap(p: Phaser.Input.Pointer): void {
+    const spot = this.stage ? this.stage.petSpot() : this.flatPet && { x: this.flatPet.x, y: this.flatPet.y - 25 };
+    if (this.shop?.tab === 'hats' || (spot && Phaser.Math.Distance.Between(p.x, p.y, spot.x, spot.y) < 48)) this.petHello();
+    else this.greet();
+  }
+
+  /** The pet jumps, with little hearts. */
+  private petHello(line?: string, ms = 1900): void {
+    const pet = this.shownPet();
+    if (this.leaving || !pet) return;
+    this.stage?.petHappy();
+    if (this.flatPet) this.tweens.add({ targets: this.flatPet, y: 408, duration: 170, yoyo: true, repeat: 2, ease: 'Sine.easeOut' });
+    sound.sfx('confirm');
+    const lines = PET_LINES[pet];
+    const spot = this.stage?.petSpot() ?? { x: 590, y: 395 };
+    this.say(line ?? lines[this.petLine++ % lines.length], ms, this.shop ? { x: 455, y: 468 } : { x: spot.x, y: spot.y - 92 }); // (not over the hat they try)
+    for (let i = 0; i < 5; i++) {
+      const heart = this.add
+        .text(spot.x + Phaser.Math.Between(-34, 34), spot.y - 10, '♥', { fontFamily: FONT, fontSize: `${Phaser.Math.Between(16, 26)}px`, color: '#ff8ab8' })
+        .setOrigin(0.5)
+        .setAlpha(0);
+      this.tweens.add({ targets: heart, y: heart.y - Phaser.Math.Between(45, 85), alpha: { from: 1, to: 0 }, delay: i * 110, duration: 1100, onComplete: () => heart.destroy() });
     }
   }
 
@@ -783,8 +899,11 @@ export class LobbyScene extends Phaser.Scene {
     });
   }
 
-  private say(line: string, ms: number): void {
+  private say(line: string, ms: number, at = { x: 455, y: 62 }): void {
     this.bubble.setText(line).setVisible(true).setAlpha(1);
+    // (not under the panels)
+    const half = this.bubble.width / 2;
+    this.bubble.setPosition(Phaser.Math.Clamp(at.x, 254 + half, Math.max(455, PANEL.x - 6 - half)), Math.max(40, at.y));
     this.tweens.killTweensOf(this.bubble);
     this.tweens.add({ targets: this.bubble, alpha: 0, delay: ms, duration: 400 });
   }
@@ -801,8 +920,11 @@ export class LobbyScene extends Phaser.Scene {
       this.dragged = 99; // not a tap
     }
     this.pinch = apart;
+    const pet = this.shownPet();
     this.chest.show(!this.shop && (this.stage?.zoom ?? 0) < 0.3);
     if (this.stage) {
+      this.stage.petFirst = this.shop?.tab === 'hats';
+      this.stage.companion(pet, pet && this.shownHat(pet), pet ? petLevel(memory, pet) : 1);
       const trying = this.shop?.items[this.shop.at].worn;
       this.stage.draw(dt, this.shownLook(), this.shownWeapon(), awakeLevel(memory, this.shownWeapon().id, this.heroLevel), trying);
       const worn = trying ?? (animeOn() ? wornBy(memory, heroId()) : null);
@@ -814,9 +936,22 @@ export class LobbyScene extends Phaser.Scene {
       );
     } else if (this.flat) {
       this.flatWeapon?.setFrame(this.shownWeapon().id);
+      this.drawFlatPet(pet);
       // the pixel hero has four sides
       const side = ((Math.round(this.flatYaw / (Math.PI / 2)) % 4) + 4) % 4;
       this.flat.setFlipX(side === 3).play(`${this.flat.texture.key}-walk-${['down', 'side', 'up', 'side'][side]}`, true);
     }
+  }
+
+  private drawFlatPet(pet: PetId | null): void {
+    if (!pet) {
+      this.flatPet?.setVisible(false);
+      this.flatHat.destroy();
+      return;
+    }
+    const key = 'pet_' + pet;
+    this.flatPet ??= this.add.sprite(590, 425, key, 'a').setOrigin(0.5, 1).setScale(4).setFlipX(true);
+    this.flatPet.setVisible(true).play(key + '-move', true);
+    this.flatHat.update(this.flatPet, pet, this.shownHat(pet));
   }
 }

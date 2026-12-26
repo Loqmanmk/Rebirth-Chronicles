@@ -8,6 +8,7 @@ import { memory } from '../story/memory';
 import { awakeLevel, cleanWeapon, cleanWeaponLevel, heldWeapon } from '../items/weapons';
 import { activePet } from '../story/pets';
 import { cleanEmote } from '../items/emotes';
+import { cleanHat, wornHat } from '../items/hats';
 import { ALL_MAP_NAMES } from '../world/mapNames';
 import type { MapId } from '../world/types';
 import { Friend } from './Friend';
@@ -192,6 +193,7 @@ export class CoopWorld {
         busy: s.b === 1 || performance.now() - coop.stateAt > 2500,
         dead: s.d === 1,
         pet: typeof s.p === 'string' ? s.p : null,
+        petHat: cleanHat(s.ph),
         emote: cleanEmote(s.em),
       },
       delta,
@@ -214,6 +216,7 @@ export class CoopWorld {
 
   private sendState(): void {
     const p = this.link.player;
+    const pet = activePet(memory);
     coop.sendFast({
       t: 's',
       m: this.link.mapId,
@@ -228,7 +231,8 @@ export class CoopWorld {
       lv: p.level,
       b: p.busy ? 1 : 0,
       d: p.dead ? 1 : 0,
-      p: activePet(memory),
+      p: pet,
+      ph: pet && wornHat(memory, pet),
       em: p.emote,
     });
   }

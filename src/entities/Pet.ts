@@ -1,8 +1,11 @@
 import Phaser from 'phaser';
+import { FlatHat } from '../art/hatArt';
 import { sound } from '../audio/sound';
+import { wornHat } from '../items/hats';
 import { memory } from '../story/memory';
 import { PETS, petLevel, type PetId } from '../story/pets';
 import type { WorldApi } from '../story/world';
+import { use3D } from '../three/World3D';
 import type { Enemy } from './Enemy';
 
 /** pets only fight what is near you, or what you already hit, so they never start a fight for you far away */
@@ -20,6 +23,7 @@ export class Pet extends Phaser.Physics.Arcade.Sprite {
   /** the monster it is jumping at (fox, slime) */
   private target: Enemy | null = null;
   private giveUpAt = 0;
+  private flatHat = new FlatHat();
 
   constructor(
     private world: WorldApi,
@@ -55,6 +59,9 @@ export class Pet extends Phaser.Physics.Arcade.Sprite {
     else this.follow();
     const vx = (this.body as Phaser.Physics.Arcade.Body).velocity.x;
     if (Math.abs(vx) > 4) this.setFlipX(vx < 0);
+    const hat = wornHat(memory, this.petId);
+    this.setData('hat', hat);
+    if (!use3D()) this.flatHat.update(this, this.petId, hat);
     if (p.dead || p.busy) return;
 
     if (this.petId === 'slime' && now >= this.nextHealAt && p.hp < p.maxHp) {
@@ -156,6 +163,7 @@ export class Pet extends Phaser.Physics.Arcade.Sprite {
   }
 
   remove(): void {
+    this.flatHat.destroy();
     this.shadow.destroy();
     this.destroy();
   }

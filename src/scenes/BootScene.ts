@@ -11,6 +11,7 @@ import { createUxTextures } from '../art/uxArt';
 import { createFestivalTextures } from '../art/festivalArt';
 import { createFairTextures } from '../art/fairArt';
 import { createFriendTextures } from '../art/friendArt';
+import { createHatTextures } from '../art/hatArt';
 import { createPetTextures } from '../art/petArt';
 import { createDecorTextures } from '../art/decorArt';
 import { createSecretTextures } from '../art/secretArt';
@@ -38,6 +39,7 @@ export class BootScene extends Phaser.Scene {
     createFriendTextures(this);
     createFairTextures(this);
     createPetTextures(this);
+    createHatTextures(this);
     createDecorTextures(this);
     createSecretTextures(this);
     ensurePlayerLook(this, DEFAULT_LOOK);
