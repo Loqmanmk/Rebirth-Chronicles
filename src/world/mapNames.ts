@@ -13,4 +13,5 @@ export const ALL_MAP_NAMES: Record<MapId, string> = {
   abyss: 'The Abyss',
   homestead: 'Your Homestead',
   skyhaven: 'Sky Haven',
+  fair: 'The Fairground',
 };

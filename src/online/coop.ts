@@ -32,7 +32,7 @@ export interface FriendInfo {
 export type Message = { t: string } & Record<string, unknown>;
 
 /** change this when the messages change: two versions of the game cannot play together */
-const VERSION = 1;
+const VERSION = 2;
 const ROOM_LIFE = 10 * 60_000;
 const CONNECT_TIME = 25_000;
 const MAX_MESSAGE = 20_000;

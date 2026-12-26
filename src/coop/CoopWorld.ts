@@ -52,6 +52,8 @@ export interface CoopLink {
   shoot(x: number, y: number, angle: number, speed: number, damage: number, color: number): void;
   slam(e: Enemy, x: number, y: number, radius: number, delay: number, damage: number): void;
   blink(x: number, y: number): void;
+  /** about the mini-games (minigames/FriendGames.ts) */
+  game(m: Message): void;
 }
 
 /** a number from the friend, inside limits */
@@ -74,7 +76,7 @@ export function cannotJoin(): string | null {
   const map = friendMap();
   if (!map) return 'Your friend is not in the world yet.';
   if (map === 'destiny') return 'Nobody can enter the Hall of Destiny during a trial.';
-  if (!memory.has('visited_' + map)) return `You have not discovered this place yet: ${ALL_MAP_NAMES[map]}.`;
+  if (map !== 'fair' && !memory.has('visited_' + map)) return `You have not discovered this place yet: ${ALL_MAP_NAMES[map]}.`;
   return null;
 }
 export const landNextToFriend = () => {
@@ -94,9 +96,11 @@ export class CoopWorld {
   /** the friend has been on another map while we were on this one */
   private wasAlone = false;
   private bubble: Phaser.GameObjects.Text | null = null;
+  private late: Message[] = [];
 
   constructor(private link: CoopLink) {
-    coop.read(); // what was said during the loading screen is about the last map
+    // what was said during the loading screen is about the last map (but not an invitation to play)
+    this.late = coop.read().filter((m) => m.t === 'game');
     const look = () => {
       this.friend?.destroy();
       this.friend = null;
@@ -135,7 +139,9 @@ export class CoopWorld {
       return;
     }
     this.readFriend(delta);
-    for (const m of coop.read()) this.handle(m);
+    const messages = [...this.late, ...coop.read()];
+    this.late = [];
+    for (const m of messages) this.handle(m);
     if (this.friend && coop.monsters && coop.monsters !== this.lastMonsters) {
       this.lastMonsters = coop.monsters;
       this.readMonsters(coop.monsters);
@@ -376,6 +382,10 @@ export class CoopWorld {
 
   private handle(m: Message): void {
     const { scene, enemies, player } = this.link;
+    if (m.t === 'game') {
+      this.link.game(m);
+      return;
+    }
     if (m.t === 'say') {
       const text = PHRASES[Math.round(num(m.i, 0, PHRASES.length - 1))];
       if (this.friend) this.friend.say(text);

@@ -100,6 +100,8 @@ export class UIScene extends Phaser.Scene {
   private travel!: TravelPanel;
   private worldMap!: WorldMapPanel;
   private hint!: Phaser.GameObjects.Text;
+  /** the texts you see only when you arrive */
+  private intro: Phaser.GameObjects.Text[] = [];
   private touchLayout = false;
   private touchUi!: TouchControls;
   /** soft dark panels behind the HUD, so it reads well on any ground */
@@ -349,6 +351,7 @@ export class UIScene extends Phaser.Scene {
       )
       .setOrigin(0.5));
     this.tweens.add({ targets: hint, alpha: 0, duration: 1200, delay: 20000 });
+    this.intro = [title, subtitle, hint];
 
     // short messages from the game ("You fainted...")
     this.toast = this.add
@@ -406,7 +409,7 @@ export class UIScene extends Phaser.Scene {
 
     // mini-game text (timer, score), top-centre
     this.hudText = this.add
-      .text(width / 2, 120, '', {
+      .text(width / 2, 152, '', {
         fontFamily: FONT,
         fontSize: '24px',
         color: '#ffd860',
@@ -575,6 +578,8 @@ export class UIScene extends Phaser.Scene {
         if (map && !cannotJoin()) world().goToFriend(map);
       },
       say: (i) => world().sayToFriend(i),
+      play: (id, solo) => world().playGame(id, solo),
+      answer: (yes) => world().answerGame(yes),
     });
     const kb = this.input.keyboard!;
     kb.on('keydown-O', () => this.openCoop());
@@ -593,10 +598,25 @@ export class UIScene extends Phaser.Scene {
     const open = () => this.time.delayedCall(60, () => this.openCoop());
     coop.on('joined', joined);
     coop.on('left', left);
+    // mini-games: the menu closes when both agree, and big words over the game
+    const agreed = () => {
+      this.coopPanel.close();
+      // make room for the countdown
+      this.tweens.killTweensOf(this.intro);
+      for (const t of this.intro) t.setAlpha(0);
+    };
+    const stopFishing = () => this.fishing.cancel();
+    const big = (text: string, color: string) => this.showBig(text, color);
+    this.game.events.on('game-agreed', agreed);
+    this.game.events.on('fishing-stop', stopFishing);
+    this.game.events.on('big-text', big);
     this.game.events.on('open-coop', open);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       coop.off('joined', joined);
       coop.off('left', left);
+      this.game.events.off('game-agreed', agreed);
+      this.game.events.off('fishing-stop', stopFishing);
+      this.game.events.off('big-text', big);
       this.game.events.off('open-coop', open);
     });
     // opened from an invitation link: the code is already typed
@@ -633,6 +653,21 @@ export class UIScene extends Phaser.Scene {
       text = `${coop.friend.name}  ·  Lv ${h.level}  ·  ${place}`;
     } else if (coop.status === 'waiting' && coop.code) text = `Waiting for a friend  ·  code ${coop.code.slice(0, 3)} ${coop.code.slice(3)}`;
     if (this.coopLabel.text !== text) this.coopLabel.setText(text);
+  }
+
+  private bigText: Phaser.GameObjects.Text | null = null;
+
+  /** 3, 2, 1, GO! GOAL! */
+  private showBig(text: string, color: string): void {
+    this.bigText?.destroy();
+    const t = this.add
+      .text(this.scale.width / 2, this.scale.height * 0.42, text, { fontFamily: 'Georgia, "Times New Roman", serif', fontSize: '60px', fontStyle: 'bold', color, stroke: '#1a1420', strokeThickness: 10 })
+      .setOrigin(0.5)
+      .setDepth(95)
+      .setScale(0.4);
+    this.bigText = t;
+    this.tweens.add({ targets: t, scale: 1, duration: 220, ease: 'Back.easeOut' });
+    this.tweens.add({ targets: t, alpha: 0, delay: 900, duration: 350, onComplete: () => t.destroy() });
   }
 
   private showHud(text: string | null): void {

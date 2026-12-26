@@ -9,6 +9,7 @@ import { makeShadow } from '../art/terrain';
 import { createBackgrounds } from '../art/titleArt';
 import { createUxTextures } from '../art/uxArt';
 import { createFestivalTextures } from '../art/festivalArt';
+import { createFairTextures } from '../art/fairArt';
 import { createFriendTextures } from '../art/friendArt';
 import { createPetTextures } from '../art/petArt';
 import { createDecorTextures } from '../art/decorArt';
@@ -35,6 +36,7 @@ export class BootScene extends Phaser.Scene {
     createUxTextures(this);
     createFestivalTextures(this);
     createFriendTextures(this);
+    createFairTextures(this);
     createPetTextures(this);
     createDecorTextures(this);
     createSecretTextures(this);

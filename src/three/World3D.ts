@@ -222,7 +222,9 @@ function frameTexture(frame: Phaser.Textures.Frame, flipX: boolean): THREE.Textu
 
 const SKIP_KEYS = new Set(['shadow', 'darkness', '__DEFAULT', '__MISSING', '__WHITE']);
 /** flat on the ground instead of standing */
-const FLAT_KEYS = new Set(['ring', 'slash']);
+/** lines and mud of the Fairground: shown in their own colours */
+const PAINTED = new Set(['racetrack', 'pitchlines', 'startline', 'boostpad', 'mudpool']);
+const FLAT_KEYS = new Set(['ring', 'slash', ...PAINTED]);
 const LIGHT_KEYS: Record<string, number> = {
   torch: 0xffa040,
   brazier: 0xff8a30,
@@ -313,7 +315,7 @@ interface SpriteMirror {
 interface FlatMirror {
   kind: 'flat';
   mesh: THREE.Mesh;
-  mat: THREE.MeshBasicMaterial;
+  mat: THREE.MeshBasicMaterial | THREE.MeshLambertMaterial;
   seen: number;
 }
 type Mirror = CharMirror | SlimeMirror | MonsterMirror | OrbMirror | SpikeMirror | BoardMirror | SpriteMirror | FlatMirror;
@@ -732,7 +734,7 @@ export class World3D {
       if (CHARACTER_STYLES[key]) this.mirrorCharacter(obj, obj === this.link.player, dt);
       else if (key.startsWith('pet_')) this.mirrorMonster(obj as Enemy, dt, key); // your pet, or one to befriend
       else if (obj.getData('decor')) this.addDecor(obj, key);
-      else if (key === 'wildflower' || key === 'bobber' || key === 'glitter') this.addModel(obj, key); // appears while you play; a model from now on
+      else if (key === 'wildflower' || key === 'bobber' || key === 'glitter' || key === 'slimeball') this.addModel(obj, key); // appears while you play; a model from now on
       else if (enemy && (enemy.kind === 'slime' || enemy.kind === 'king' || enemy.kind === 'goldslime')) this.mirrorSlime(enemy, dt);
       else if (enemy && this.mirrorMonster(enemy, dt)) return;
       else if (key === 'orb') this.mirrorOrb(obj);
@@ -1274,9 +1276,13 @@ export class World3D {
   private mirrorFlat(obj: Phaser.GameObjects.Image | Phaser.GameObjects.Sprite): void {
     let m = this.own(obj, 'flat') as FlatMirror | undefined;
     if (!m) {
-      const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide });
+      // (paint on the ground gets dark at night, like the ground)
+      const paint = PAINTED.has(obj.texture.key);
+      const look = { transparent: true, depthWrite: false, side: THREE.DoubleSide };
+      const mat = paint ? new THREE.MeshLambertMaterial(look) : new THREE.MeshBasicMaterial(look);
       const mesh = new THREE.Mesh(PLANE, mat);
-      mesh.renderOrder = 5;
+      mesh.receiveShadow = paint;
+      mesh.renderOrder = !paint ? 5 : obj.texture.key === 'racetrack' ? 1 : 2;
       this.scene.add(mesh);
       m = { kind: 'flat', mesh, mat, seen: 0 };
       this.mirrors.set(obj, m);
@@ -1291,11 +1297,11 @@ export class World3D {
     // rings glow; sword slashes and wind gusts are drawn solid so they show on pale ground too
     const isRing = obj.texture.key === 'ring';
     m.mat.blending = isRing ? THREE.AdditiveBlending : THREE.NormalBlending;
-    m.mat.color.set(obj.tintTopLeft === 0xffffff && !isRing ? 0xfff0b0 : obj.tintTopLeft);
+    m.mat.color.set(obj.tintTopLeft === 0xffffff && !isRing && !PAINTED.has(obj.texture.key) ? 0xfff0b0 : obj.tintTopLeft);
     const mesh = m.mesh;
     mesh.visible = true;
     const slash = obj.texture.key === 'slash';
-    mesh.position.set(obj.x / TILE, slash ? 0.55 : 0.08, (obj.y + (slash ? 4 : 0)) / TILE);
+    mesh.position.set(obj.x / TILE, slash ? 0.55 : obj.texture.key === 'racetrack' ? 0.055 : PAINTED.has(obj.texture.key) ? 0.065 : 0.08, (obj.y + (slash ? 4 : 0)) / TILE);
     mesh.rotation.set(-Math.PI / 2, 0, -obj.rotation);
     mesh.scale.set((obj.displayWidth / TILE) * (slash ? 1.5 : 1), (obj.displayHeight / TILE) * (slash ? 1.5 : 1), 1);
   }

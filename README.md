@@ -40,6 +40,7 @@ Without it the game works as guest only.
 - Photo mode (free camera, poses, filters, saves a picture): V
 - Dance (funny moves; more are found in the daily chest): L
 - Play with a friend (invite, join with a code): O, quick words while playing together: 6 to 0
+- Mini-games at the Fairground (with a friend, or alone to practise): O, then Mini-games
 - Your pet (look after it, change companion, new name): P
 - Music on/off: M, sound effects on/off: N
 - World map: Tab
@@ -79,7 +80,7 @@ point of the story (with the right level, spells, guild and items). It is not in
 ### More to make the world alive (and to play with friends)
 
 - [x] Step 14 — Day and night, 4 seasons, weather (rain, storms, snow, fog), Winter Festival and Harvest Night (real calendar)
-- [x] Step 15 — 58 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
+- [x] Step 15 — 60 achievements, 3 daily quests every day, a daily login reward (bigger for days in a row). See them with H
 - [x] Step 16 — Friendships with 17 people (T): chat, one gift a day, hearts and secrets; 8 side missions; wildflowers to pick
 - [x] Step 17 — Four pets to befriend (P): fox pup, baby slime, library owl, baby drake. They follow you, fight, grow, and each has a talent
 - [x] Step 18 — Fishing (12 fish in water, lava, the void and the sky) and cooking (6 recipes, meals that make you stronger for a while)
@@ -97,6 +98,7 @@ point of the story (with the right level, spells, guild and items). It is not in
 - [x] Step 27 — Weapon levels 1 to 5: more damage, faster, and a light in 3D from level 3. Paid with gold (and diamonds for the last two) in the market, when the hero is old enough. Prices: `WEAPON_LEVELS` in `src/items/weapons.ts`
 - [x] Step 28 — New complete outfits made in VRoid Studio, sold in the market: the Snow bear (girls, with a hood and ears) and the Royal captain (boys), 6 colours each. To add one: a `.vrm` in `public/characters/`, a line in `EXTRA_CLOTHES` (`src/three/animeHero.ts`) and its colours in `src/items/clothes.ts`
 - [x] Step 29 — A daily surprise chest in the lobby (gold, diamonds, a new dance or a new colour; every 7th one always has something new) and 10 funny emotes with L: villagers answer, and a friend in co-op sees them. Chances: `src/systems/chest.ts`. To add a dance: a line in `src/items/emotes.ts` and its moves in `src/three/dances.ts`
+- [x] Step 30 — Mini-games with a friend at the Fairground (O > Mini-games): slime football, a race and a fishing contest, with prizes for both (the good ones for the first 3 games of a day). They can also be practised alone. The games: `src/minigames/FriendGames.ts`; the place, with its race track: `src/world/fairMap.ts`; prizes: `src/minigames/gameTable.ts`
 
 ## Project structure
 
@@ -114,7 +116,7 @@ src/
   art/titleArt.ts      painted title and cutscene backgrounds
   art/playerLook.ts    the hero's look (colours, hair) and name
   items/items.ts       materials, loot, equipment and recipes
-  world/               maps: village, academy, undercroft, lunaris, destiny, crossroads, eldra, drake, abyss, homestead, skyhaven
+  world/               maps: village, academy, undercroft, lunaris, destiny, crossroads, eldra, drake, abyss, homestead, skyhaven, fair (mini-games)
   guilds/              the 7 guilds, techniques, Trial of Destiny scoring, missions
   entities/Player.ts   player movement, attack, health
   entities/Enemy.ts    every enemy: slimes, bats, wisps, sentinels, bosses, the duel
@@ -141,6 +143,7 @@ src/
   world/visitors.ts    friends who visit your Homestead
   systems/fishing.ts   which fish lives where and when
   minigames/Fishing.ts the fishing mini-game
+  minigames/FriendGames.ts  slime football, race, fishing contest (gameTable.ts: invitations and prizes, art/fairArt.ts: pictures)
   systems/cooking.ts   recipes and meal effects (ui/CookPanel.ts is the pot)
   story/pets.ts        the four pets: befriending, levels, the pet menu
   entities/Pet.ts      your pet in the world: following and fighting

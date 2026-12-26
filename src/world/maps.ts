@@ -3,6 +3,7 @@ import { buildAcademy } from './academyMap';
 import { buildCrossroads } from './crossroadsMap';
 import { buildDrake } from './drakeMap';
 import { buildEldra } from './eldraMap';
+import { buildFair } from './fairMap';
 import { buildHomestead } from './homesteadMap';
 import { buildSkyHaven } from './skyhavenMap';
 import { buildDestiny } from './destinyMap';
@@ -27,6 +28,7 @@ const BUILDERS: Record<MapId, () => WorldMap> = {
   abyss: buildAbyss,
   homestead: buildHomestead,
   skyhaven: buildSkyHaven,
+  fair: buildFair,
 };
 
 export function buildMap(id: MapId): WorldMap {

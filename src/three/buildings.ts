@@ -883,6 +883,89 @@ B.cookpot = () => {
   return g;
 };
 
+// ---------------------------------------------------------------- the Fairground
+
+/** the football: a round slime that enjoys it. It rolls the way it moves. */
+B.slimeball = () => {
+  const g = new THREE.Group();
+  const roll = new THREE.Group();
+  roll.position.y = 0.4;
+  g.add(roll);
+  add(roll, ball(0.4, 18), '#5fd48c', 0, 0, 0);
+  for (const x of [-0.14, 0.14]) {
+    add(roll, ball(0.065, 8), '#1a1420', x, 0.1, 0.36);
+    add(roll, ball(0.022, 6), '#ffffff', x + 0.02, 0.13, 0.415);
+  }
+  add(roll, new THREE.TorusGeometry(0.1, 0.022, 6, 12, Math.PI), '#1a1420', 0, -0.02, 0.385, 0.1, 0, Math.PI);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + 0.6;
+    add(roll, ball(0.09, 8), '#3aa868', Math.cos(a) * 0.33, Math.sin(a) * 0.33 * (i % 2 ? 1 : 0.7), -0.17);
+  }
+  const axis = new THREE.Vector3();
+  const turn = new THREE.Quaternion();
+  let last: { x: number; z: number } | null = null;
+  tickAll(g, () => {
+    const { x, z } = g.position;
+    const dx = last ? x - last.x : 0;
+    const dz = last ? z - last.z : 0;
+    last = { x, z };
+    const d = Math.hypot(dx, dz);
+    if (d > 2) roll.quaternion.identity(); // back to the middle, looking at you
+    else if (d > 0.0005) roll.quaternion.premultiply(turn.setFromAxisAngle(axis.set(dz / d, 0, -dx / d), d / 0.4));
+  });
+  return g;
+};
+
+/** origin: the post in front; the goal goes 4 tiles back. side: where the net is */
+const footballGoal = (side: number) => () => {
+  const g = new THREE.Group();
+  const long = 3.9;
+  const front = -side * 0.5;
+  const back = side * 0.5;
+  for (const z of [-0.1, -long]) {
+    add(g, cyl(0.07, 0.07, 1.5, 8), '#ffffff', front, 0.75, z);
+    add(g, cyl(0.04, 0.04, 1, 6), '#d0d4dc', back, 0.5, z);
+  }
+  add(g, cyl(0.07, 0.07, long - 0.1, 8), '#ffffff', front, 1.5, -long / 2 - 0.05, Math.PI / 2);
+  add(g, cyl(0.04, 0.04, long - 0.1, 6), '#d0d4dc', back, 1, -long / 2 - 0.05, Math.PI / 2);
+  const net = glow('#ffffff', 0.45);
+  const thin = 0.018;
+  for (let i = 0; i <= 13; i++) {
+    const z = -0.1 - (i * (long - 0.1)) / 13;
+    add(g, box(thin, 1, thin), net, back, 0.5, z);
+    add(g, box(1.12, thin, thin), net, 0, 1.25, z, 0, 0, -side * 0.46);
+  }
+  for (let i = 1; i <= 4; i++) {
+    add(g, box(thin, thin, long - 0.1), net, back, i * 0.22, -long / 2 - 0.05);
+    add(g, box(thin, thin, long - 0.1), net, front + side * i * 0.2, 1.5 - i * 0.1, -long / 2 - 0.05);
+  }
+  return g;
+};
+B.goal_left = footballGoal(-1);
+B.goal_right = footballGoal(1);
+
+B.hay = () => {
+  const g = new THREE.Group();
+  add(g, box(0.98, 0.55, 0.6), '#e0b450', 0, 0.28, -0.3);
+  for (const x of [-0.27, 0.27]) add(g, box(0.05, 0.57, 0.62), '#8a4a2a', x, 0.28, -0.3);
+  return g;
+};
+
+B.fairflag = () => {
+  const g = new THREE.Group();
+  add(g, cyl(0.045, 0.06, 2.6, 8), '#f0e8d8', 0, 1.3, -0.1);
+  add(g, ball(0.09, 8), '#ffd860', 0, 2.64, -0.1);
+  const shape = new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0.95, -0.28), new THREE.Vector2(0, -0.56)]);
+  const cloth = new THREE.Group();
+  cloth.position.set(0.04, 2.5, -0.1);
+  g.add(cloth);
+  add(cloth, new THREE.ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: false }), '#e0404a', 0, 0, 0);
+  tickAll(g, (t) => {
+    cloth.rotation.y = Math.sin(t * 2.2 + g.position.x) * 0.3 - 0.2;
+  });
+  return g;
+};
+
 /** the float of the fishing rod, with rings on the water */
 B.bobber = () => {
   const g = new THREE.Group();

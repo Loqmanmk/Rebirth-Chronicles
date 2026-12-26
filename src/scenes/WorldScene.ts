@@ -33,6 +33,8 @@ import { coop } from '../online/coop';
 import { CoopWorld, landNextToFriend } from '../coop/CoopWorld';
 import { EmoteShow } from '../world/EmoteShow';
 import type { EmoteId } from '../items/emotes';
+import { FriendGames } from '../minigames/FriendGames';
+import type { GameId } from '../minigames/gameTable';
 import { BuriedTreasure } from '../world/BuriedTreasure';
 import type { PhotoTarget } from '../ui/PhotoMode';
 import { visitorsToday } from '../world/visitors';
@@ -151,6 +153,7 @@ export class WorldScene extends Phaser.Scene {
   /** the friend and the shared monsters */
   private coop!: CoopWorld;
   private emotes!: EmoteShow;
+  private games!: FriendGames;
   private nextClockPublish = 0;
   /** achievements, daily quests and gifts waiting to be shown (one at a time) */
   private rewards: Reward[] = [];
@@ -347,6 +350,21 @@ export class WorldScene extends Phaser.Scene {
     // --- magic
     this.coop = this.makeCoop();
     this.emotes = new EmoteShow(this, this.player, () => this.npcs, () => this.coop);
+    this.games = new FriendGames({
+      scene: this,
+      map,
+      player: this.player,
+      coop: () => this.coop,
+      travel: (to) => this.goTo(to, 'waystone'),
+      travelling: () => this.travelling,
+      emote: (id) => this.emotes.play(id, true),
+      burst: (x, y, color, count) => {
+        this.colorSparks.setParticleTint(color);
+        this.colorSparks.explode(count, x, y);
+      },
+      ring: (x, y, color, size) => this.ringAt(x, y, color, size),
+      save: () => this.saveGame(),
+    });
     const caster = new SpellCaster(this, this.player, this.enemies, this.solids, this.ground, (e, dmg, x, y, opts) =>
       this.hitEnemy(e, dmg, x, y, opts),
     );
@@ -398,7 +416,7 @@ export class WorldScene extends Phaser.Scene {
         enemies: () => this.enemies,
         npcs: () => this.npcs,
         placed: () => this.placed,
-        focus: () => this.decor?.focus ?? null,
+        focus: () => this.decor?.focus ?? this.games.focus,
         skip,
       });
       cam.setAlpha(0); // the 2D world is not drawn (but its fades and shakes still run)
@@ -458,6 +476,7 @@ export class WorldScene extends Phaser.Scene {
     this.player.update(delta);
     this.coop.update(delta);
     this.emotes.update();
+    this.games.update(delta);
     // (a shared monster may just have been taken away)
     for (const enemy of this.enemies) if (enemy.active) enemy.tick(delta, this.coop.targetFor(enemy));
     this.resolveSwordHits();
@@ -774,6 +793,7 @@ export class WorldScene extends Phaser.Scene {
       shoot: (...a) => this.enemyShoot(...a),
       slam: (...a) => this.enemySlam(...a),
       blink: (x, y) => this.blinkAt(x, y),
+      game: (m) => this.games.receive(m),
     });
   }
 
@@ -798,6 +818,15 @@ export class WorldScene extends Phaser.Scene {
   /** A dance (L). */
   playEmote(id: EmoteId): void {
     this.emotes.play(id);
+  }
+
+  /** A mini-game, from the co-op menu: with the friend, or alone to practise. */
+  playGame(id: GameId, solo: boolean): void {
+    this.games.ask(id, solo);
+  }
+
+  answerGame(yes: boolean): void {
+    this.games.answer(yes);
   }
 
   /** One of the short co-op phrases. */
@@ -1140,6 +1169,8 @@ You need to be level ${exit.minLevel}.`;
   private goTo(map: MapId, entry: string, toast?: string): void {
     if (this.travelling) return;
     this.travelling = true;
+    // the way out of the Fairground leads back here
+    if (map === 'fair' && this.mapId !== 'fair') memory.set('fairBack', this.mapId);
     this.player.busy = true;
     this.player.setVelocity(0, 0);
     const cam = this.cameras.main;

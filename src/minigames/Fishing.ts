@@ -183,10 +183,12 @@ export class Fishing {
     if (this.hooked === 'treasure') {
       const gold = Phaser.Math.Between(25, 60);
       memory.addItem('gold', gold);
+      this.scene.game.events.emit('fish-caught', 30);
       this.say(`An old chest, full of mud... and ${gold} gold!`);
     } else {
       const f = this.hooked;
       const c = keepFish(memory, f);
+      this.scene.game.events.emit('fish-caught', c.size);
       this.scene.game.events.emit('story-xp', FISH_XP[f.rank] * (c.first ? 2 : 1));
       const note = c.first ? 'New in your fish book!' : c.record ? 'Your biggest one yet!' : `A ${RANK_NAMES[f.rank]} fish.`;
       this.say(`You caught ${f.id === 'kingcarp' ? 'the' : /^[AEIOU]/.test(f.name) ? 'an' : 'a'} ${f.name}!  ${c.size} cm\n${note}`);

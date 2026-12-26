@@ -59,6 +59,8 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'again', name: 'Good Morning, Again', desc: 'Be born again', value: (m) => lifeNumber(m) - 1, goal: 1, gold: 150, secret: true },
   { id: 'endings', name: 'Every Road', desc: 'See all three endings, over several lives', value: endingsSeen, goal: 3, gold: 400, secret: true },
   { id: 'coop', name: 'Better Together', desc: 'Play with a friend (O)', value: (m) => (m.has('coopPlayed') ? 1 : 0), goal: 1, gold: 100 },
+  { id: 'games', name: 'Good Sport', desc: 'Play 5 mini-games with a friend', value: (m) => m.num('mgPlayed'), goal: 5, gold: 100 },
+  { id: 'champion', name: 'Fairground Champion', desc: 'Win 10 mini-games with a friend', value: (m) => m.num('mgWon'), goal: 10, gold: 200 },
   // fighting
   { id: 'kills10', name: 'Brave', desc: 'Defeat 10 monsters', value: allKills, goal: 10, gold: 20 },
   { id: 'kills100', name: 'Veteran', desc: 'Defeat 100 monsters', value: allKills, goal: 100, gold: 80 },
@@ -73,7 +75,7 @@ export const ACHIEVEMENTS: Achievement[] = [
   { id: 'adult', name: 'All Grown Up', desc: 'Reach level 20', value: (_m, f) => f.level, goal: 20, gold: 100 },
   { id: 'max', name: 'Peak of Power', desc: 'Reach level 30', value: (_m, f) => f.level, goal: 30, gold: 300 },
   // exploring
-  { id: 'travel', name: 'World Traveller', desc: 'Visit all 11 places of Aetheria', value: (m) => countFlags(m, 'visited_'), goal: 11, gold: 150 },
+  { id: 'travel', name: 'World Traveller', desc: 'Visit all 11 places of Aetheria', value: (m) => countFlags(m, 'visited_') - (m.has('visited_fair') ? 1 : 0), goal: 11, gold: 150 },
   { id: 'stones', name: 'Stone Whisperer', desc: 'Wake 7 waystones', value: (m) => countFlags(m, 'way_'), goal: 7, gold: 80 },
   { id: 'week', name: 'One Week in Aetheria', desc: 'Live through 7 days', value: (_m, f) => f.day - 1, goal: 7, gold: 70 },
   { id: 'storm', name: 'Storm Chaser', desc: 'Be outside during a storm', value: flag('saw_storm'), goal: 1, gold: 30 },

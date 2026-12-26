@@ -60,6 +60,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
   fishing: { x: number; y: number } | null = null;
   /** true while talking: no control, cannot be hurt */
   busy = false;
+  /** during a mini-game: one speed for everybody, no magic, and the attack button is the game's */
+  sport: { speed: number; still: boolean } | null = null;
   /** the dance going on (world/EmoteShow.ts) */
   emote: EmoteId | null = null;
 
@@ -158,25 +160,15 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
     if (this.attackHitbox && now >= this.attackUntil) this.attackHitbox = null;
 
     const k = this.keys;
-    if (Phaser.Input.Keyboard.JustDown(k.SPACE) || Phaser.Input.Keyboard.JustDown(k.J) || consume('attack')) {
-      this.tryAttack();
-    }
+    const sport = this.sport;
+    if (sport) this.readSportKeys(sport.still);
+    else this.readFightKeys();
 
-    // choose a spell: number keys, or R for the next one
-    NUMBER_KEYS.forEach((name, i) => {
-      if (Phaser.Input.Keyboard.JustDown(k[name])) this.select(SPELLS[i].id);
-    });
-    if (Phaser.Input.Keyboard.JustDown(k.R) || consume('spell')) this.selectNext();
-    if (Phaser.Input.Keyboard.JustDown(k.K) || Phaser.Input.Keyboard.JustDown(k.F) || consume('cast')) {
-      this.tryCast();
-    }
-    if ((Phaser.Input.Keyboard.JustDown(k.G) || consume('technique')) && this.guild) this.emit('technique');
-
-    if (now < this.attackUntil) {
+    if (now < this.attackUntil || sport?.still) {
       this.setVelocity(0, 0); // stand still while swinging
+      if (sport) this.anims.play(`${this.skin}-idle-${this.animDir}`, true);
       return;
     }
-
     const left = k.LEFT.isDown || k.A.isDown || k.Q.isDown;
     const right = k.RIGHT.isDown || k.D.isDown;
     const up = k.UP.isDown || k.W.isDown || k.Z.isDown;
@@ -195,8 +187,8 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
       return;
     }
 
-    const running = k.SHIFT.isDown || touch.run;
-    move.normalize().scale((running ? RUN_SPEED : WALK_SPEED) * this.stats.speed);
+    const running = sport !== null || k.SHIFT.isDown || touch.run;
+    move.normalize().scale(sport ? sport.speed : (running ? RUN_SPEED : WALK_SPEED) * this.stats.speed);
     this.setVelocity(move.x, move.y);
 
     if (move.x !== 0) this.facing = move.x < 0 ? 'left' : 'right';
@@ -205,6 +197,47 @@ export class Player extends Phaser.Physics.Arcade.Sprite {
 
     this.anims.play(`${this.skin}-walk-${this.animDir}`, true);
     this.anims.timeScale = running ? 1.5 : 1;
+  }
+
+  /** Weapon, spells and technique. */
+  private readFightKeys(): void {
+    const k = this.keys;
+    if (Phaser.Input.Keyboard.JustDown(k.SPACE) || Phaser.Input.Keyboard.JustDown(k.J) || consume('attack')) {
+      this.tryAttack();
+    }
+
+    // choose a spell: number keys, or R for the next one
+    NUMBER_KEYS.forEach((name, i) => {
+      if (Phaser.Input.Keyboard.JustDown(k[name])) this.select(SPELLS[i].id);
+    });
+    if (Phaser.Input.Keyboard.JustDown(k.R) || consume('spell')) this.selectNext();
+    if (Phaser.Input.Keyboard.JustDown(k.K) || Phaser.Input.Keyboard.JustDown(k.F) || consume('cast')) {
+      this.tryCast();
+    }
+    if ((Phaser.Input.Keyboard.JustDown(k.G) || consume('technique')) && this.guild) this.emit('technique');
+  }
+
+  /** Only the attack button counts; the others are read and forgotten, so nothing happens after the game. */
+  private readSportKeys(still: boolean): void {
+    const just = (name: string) => Phaser.Input.Keyboard.JustDown(this.keys[name]);
+    const hit = [just('SPACE'), just('J'), consume('attack')].some(Boolean);
+    for (const name of ['K', 'F', 'R', 'G', ...NUMBER_KEYS]) just(name);
+    for (const b of ['cast', 'technique', 'spell'] as const) consume(b);
+    if (hit && !still) this.emit('sport-hit');
+  }
+
+  /** The weapon moves, but hits nothing and does not stop you (mini-games). */
+  swingForShow(): void {
+    this.weapon = heldWeapon(memory);
+    this.weaponLevel = awakeLevel(memory, this.weapon.id, this.level);
+    this.attackId++;
+    sound.sfx('swing');
+    drawSwing(this.scene, this.weapon, this.x, this.y, DIRS[this.facing], this.y + 40);
+  }
+
+  face(dir: Facing): void {
+    this.facing = dir;
+    this.setFlipX(dir === 'left');
   }
 
   /** Swing the weapon in the direction the player is facing. */

@@ -2,6 +2,8 @@ import Phaser from 'phaser';
 import { sound } from '../audio/sound';
 import { cannotJoin, friendHearts, friendMap, PHRASES } from '../coop/CoopWorld';
 import { coop, invitationLink } from '../online/coop';
+import { cleanGame, GAMES, goodGamesLeft, table, type GameId } from '../minigames/gameTable';
+import { memory } from '../story/memory';
 import { touch } from '../input/touch';
 import { ALL_MAP_NAMES } from '../world/mapNames';
 
@@ -29,11 +31,13 @@ export class CoopPanel {
   /** the code being typed, or null */
   private typing: string | null = null;
   private note = '';
+  /** the page with the mini-games */
+  private games = false;
   private openedAt = 0;
 
   constructor(
     private scene: Phaser.Scene,
-    private actions: { goToFriend: () => void; say: (i: number) => void },
+    private actions: { goToFriend: () => void; say: (i: number) => void; play: (id: GameId, solo: boolean) => void; answer: (yes: boolean) => void },
   ) {
     const { width, height } = scene.scale;
     const bg = scene.add.rectangle(0, 0, W, H, 0x1a1420, 0.96).setOrigin(0).setStrokeStyle(2, 0x9fe8ff).setInteractive();
@@ -76,7 +80,11 @@ export class CoopPanel {
       this.draw();
     };
     coop.on('change', refresh);
-    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => coop.off('change', refresh));
+    coop.on('game', refresh);
+    scene.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      coop.off('change', refresh);
+      coop.off('game', refresh);
+    });
   }
 
   /** `code`: from an invitation link */
@@ -86,6 +94,7 @@ export class CoopPanel {
     this.selected = 0;
     this.note = '';
     this.typing = code || null;
+    this.games = false;
     this.container.setVisible(true);
     this.scene.game.events.emit('player-busy', true);
     this.draw();
@@ -104,7 +113,36 @@ export class CoopPanel {
       this.typing = null;
       this.selected = 0;
       this.draw();
+    } else if (this.games) {
+      this.games = false;
+      this.selected = 0;
+      this.draw();
     } else this.close();
+  }
+
+  /** the rows of the mini-games page */
+  private gamesPage(): { info: string; big: string; top: number; rows: Row[] } {
+    const friend = coop.connected ? coop.friend : null;
+    const left = goodGamesLeft(memory);
+    const info = friend
+      ? `Invite ${friend.name} to a game at the Fairground!   You ${table.mine}  -  ${table.theirs} ${friend.name}\n` +
+        (left ? `Good prizes for your next ${left === 1 ? 'game' : left + ' games'} today, also for the one who loses.` : 'Small prizes now. The good ones come back tomorrow.')
+      : 'Practise alone at the Fairground and beat your own record.\nThe prizes are for games with a friend.';
+    return {
+      info,
+      big: '',
+      top: 150,
+      rows: [
+        ...GAMES.map((g) => ({
+          label: friend ? `${g.name}   (${g.short})` : g.name,
+          run: () => {
+            this.close();
+            this.actions.play(g.id, !friend);
+          },
+        })),
+        { label: 'Back', run: () => this.back() },
+      ],
+    };
   }
 
   private onKey(e: KeyboardEvent): void {
@@ -160,6 +198,28 @@ export class CoopPanel {
 
   private layout(): { info: string; big: string; top: number; rows: Row[]; pad?: boolean } {
     const close: Row = { label: 'Close', run: () => this.close() };
+    const mini = (label: string): Row => ({
+      label,
+      run: () => {
+        this.games = true;
+        this.selected = 0;
+        this.draw();
+      },
+    });
+    const invite = coop.connected ? cleanGame(table.invite) : undefined;
+    if (invite) {
+      const answer = (yes: boolean) => () => {
+        this.close();
+        this.actions.answer(yes);
+      };
+      return {
+        info: `${coop.friend?.name} invites you to play at the Fairground:`,
+        big: invite.name,
+        top: 215,
+        rows: [{ label: 'Let’s play!', run: answer(true) }, { label: 'Not now', run: answer(false) }],
+      };
+    }
+    if (this.games && this.typing === null && coop.status !== 'joining') return this.gamesPage();
     if (coop.status === 'waiting') {
       if (!coop.code) return { info: 'Opening a room…', big: '', top: 230, rows: [{ label: 'Cancel', run: () => coop.leave() }] };
       return {
@@ -176,7 +236,7 @@ export class CoopPanel {
       return {
         info: `You are playing with ${coop.friend.name}  ·  level ${h.level}  ·  ${map ? ALL_MAP_NAMES[map] : 'on the way'}`,
         big: '',
-        top: 92,
+        top: 80,
         rows: [
           {
             label: `Go to ${coop.friend.name}`,
@@ -191,6 +251,7 @@ export class CoopPanel {
               this.actions.goToFriend();
             },
           },
+          mini('Mini-games'),
           ...PHRASES.map((p, i) => ({
             label: `Say "${p}"   (${(i + 6) % 10})`,
             run: () => {
@@ -226,6 +287,7 @@ export class CoopPanel {
             this.draw();
           },
         },
+        mini('Practise the mini-games alone'),
         close,
       ],
     };

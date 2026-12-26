@@ -31,7 +31,8 @@ export class EmoteShow {
     private coop: () => CoopWorld,
   ) {}
 
-  play(id: EmoteId): void {
+  /** quiet: no "dance party" message (after a mini-game, the result must stay readable) */
+  play(id: EmoteId, quiet = false): void {
     const p = this.player;
     if (p.dead || p.busy || !ownsEmote(memory, id)) return;
     const now = this.scene.time.now;
@@ -39,7 +40,7 @@ export class EmoteShow {
     this.startedAt = now;
     this.until = now + EMOTE_TIME;
     this.attackId = p.attackId;
-    this.party = false;
+    this.party = quiet;
     sound.sfx('confirm');
     this.clearBubbles();
     this.say(EMOTES.find((e) => e.id === id)!.line, p, 0);
