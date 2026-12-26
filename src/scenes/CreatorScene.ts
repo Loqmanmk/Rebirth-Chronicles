@@ -17,7 +17,7 @@ import {
 } from '../art/playerLook';
 import { ownsClassic } from '../items/market';
 import { HAIR_STYLES } from '../art/textures';
-import { animeOn, changeHero, heroChoice, heroFailed, keepHero, retryHeroes, type HeroAge } from '../three/animeHero';
+import { animeOn, changeHero, downloadHelp, heroChoice, heroFailed, keepHero, retryHeroes, type HeroAge } from '../three/animeHero';
 import { HeroPortrait } from '../three/heroPortrait';
 import { use3D } from '../three/World3D';
 import { memory } from '../story/memory';
@@ -387,7 +387,7 @@ export class CreatorScene extends Phaser.Scene {
       ready
         ? (this.data_.age ? '' : this.portrait!.age === 'child' ? 'Now  ·  ' : 'Grown up  ·  ') + (this.data_.mode === 'new' ? 'Choose the clothes on the next page' : 'Change clothes in the lobby')
         : heroFailed()
-          ? 'This hero could not be downloaded.\nCheck your internet, or choose Classic.'
+          ? downloadHelp('This hero')
           : 'The hero is on the way...',
     );
   }

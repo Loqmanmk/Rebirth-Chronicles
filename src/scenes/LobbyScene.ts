@@ -21,7 +21,7 @@ import { blessings } from '../story/chapter4';
 import { STAGE_SKIN, ageForLevel, stageForLevel, statsFor } from '../systems/progression';
 import { lifeNumber, rebirthCards } from '../systems/rebirth';
 import { readSave, writeSave } from '../systems/save';
-import { animeOn, clothesState, heroFailed, heroId, type HeroId, retryHeroes, type HeroAge } from '../three/animeHero';
+import { animeOn, clothesState, downloadHelp, heroFailed, heroId, type HeroId, retryHeroes, type HeroAge } from '../three/animeHero';
 import { LobbyStage } from '../three/lobbyStage';
 import { use3D, type Pose } from '../three/World3D';
 import { DailyChest } from '../ui/DailyChest';
@@ -931,8 +931,8 @@ export class LobbyScene extends Phaser.Scene {
       const clothes = worn ? clothesState(worn.set) : 'ready';
       this.caption.setText(
         !this.stage.waiting
-          ? clothes === 'loading' ? 'The clothes are on the way...' : clothes === 'failed' ? 'These clothes could not be downloaded.\nCheck your internet.' : ''
-          : heroFailed() ? 'Your hero could not be downloaded.\nYou can still play as Classic.' : 'Your hero is getting dressed...',
+          ? clothes === 'loading' ? 'The clothes are on the way...' : clothes === 'failed' ? downloadHelp('These clothes') : ''
+          : heroFailed() ? downloadHelp('Your hero') : 'Your hero is getting dressed...',
       );
     } else if (this.flat) {
       this.flatWeapon?.setFrame(this.shownWeapon().id);

@@ -107,6 +107,32 @@ export function changeHero(d: number): void {
 
 /** Heroes already asked for ('me:girl', 'friend:girl', 'me:clothes:girl2'...): null while downloading. */
 const loaded = new Map<string, AnimeHero | 'failed' | null>();
+/** when each one was last wanted (they are asked for at every frame) */
+const wantedAt = new Map<string, number>();
+
+/** Downloads a hero. When it does not work, it tries again by itself for as long as somebody waits for it. */
+function download(key: string, get: () => Promise<AnimeHero>, tries = 0): void {
+  get().then(
+    (h) => loaded.set(key, h),
+    (e) => {
+      // (the simple hero is shown meanwhile)
+      loaded.set(key, 'failed');
+      console.warn('The anime hero could not be loaded', e);
+      setTimeout(() => {
+        if (loaded.get(key) !== 'failed') return; // asked again in another way
+        if (performance.now() - (wantedAt.get(key) ?? 0) > 2000) loaded.delete(key); // nobody waits any more
+        else download(key, get, tries + 1);
+      }, Math.min(30000, 3000 * 1.6 ** tries));
+    },
+  );
+}
+
+/** What to tell the player when a download does not work. */
+export function downloadHelp(what: string): string {
+  // on your own computer the files come from the terminal, not from the internet
+  if (['localhost', '127.0.0.1'].includes(location.hostname)) return `${what} cannot load:\nthe game server is stopped.\nIn the terminal, type: npm run dev`;
+  return `${what} could not be downloaded.\nCheck your internet. Trying again...`;
+}
 
 /** A hero ready to wear, or null: classic, or still downloading (the simple hero is shown meanwhile). */
 function fetchHero(who: string, { id, file }: { id: HeroId | OutfitId; file: string }, part: 'all' | 'clothes' = 'all'): AnimeHero | null {
@@ -115,15 +141,9 @@ function fetchHero(who: string, { id, file }: { id: HeroId | OutfitId; file: str
   const key = `${who}:${id}`;
   if (!loaded.has(key)) {
     loaded.set(key, null);
-    load(id, file, part).then(
-      (h) => loaded.set(key, h),
-      (e) => {
-        // the simple hero is kept, without trying again every frame
-        loaded.set(key, 'failed');
-        console.warn('The anime hero could not be loaded', e);
-      },
-    );
+    download(key, () => load(id, file, part));
   }
+  wantedAt.set(key, performance.now());
   const hero = loaded.get(key);
   return hero === 'failed' ? null : (hero ?? null);
 }
